@@ -33,6 +33,10 @@ def inventory(root, mode):
         require(not entry.is_symlink() and not entry.name.startswith("."), f"Unsafe file: {name}")
         if mode != "preview":
             require(entry.name not in ("solar-democracy", "live.js", "revision.txt"), f"Preview file: {name}")
+        if mode == "production":
+            require(name.split("/", 1)[0].casefold() not in
+                    {"new-blog", "wp-admin", "wp-content", "wp-includes", "wp-json"},
+                    f"Reserved production path: {name}")
         if entry.is_dir():
             continue
         ext = entry.suffix[1:].lower()

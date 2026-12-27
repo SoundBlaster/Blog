@@ -18,6 +18,9 @@ BACKUP = "/egormerkushev-before-static"
 PARKED = "/egormerkushev-after-rollback"
 MEDIA = Path("Tools/wordpress-media.json")
 WORKERS = 3
+# REG.RU emits this exact, empty 133-byte meta refresh before routing wp-login.php.
+# This is a public response fingerprint. Never accept an arbitrary 200 or a form.
+LOGIN_INTERSTITIAL = "ee136cbbd24dc0450f4166cc83d62ef5658652cbb32f94cf9d18f45216e26d80"
 
 
 def candidate():
@@ -88,7 +91,33 @@ def transfer_batch(directory, batch):
             ftp.close()
 
 
-def prepare():
+def check_parked_batch(batch):
+    with hosting.connect() as ftp:
+        for directory, expected in batch:
+            parent = PARKED + ("/" + directory if directory else "")
+            actual = hosting.listing(ftp, parent)
+            if {k: v[0][0] for k, v in actual.items()} != {k: v[0] for k, v in expected.items()}:
+                raise ValueError(f"Unexpected entries in the preserved site: {directory}")
+            for name, (kind, digest) in expected.items():
+                if kind == "-" and deploy.digest(hosting.read_bytes(ftp, parent + "/" + name)) != digest:
+                    raise ValueError(f"Preserved file changed: {name}")
+
+
+def check_parked(files):
+    entries = {}
+    for name, digest in files.items():
+        parts = name.split("/")
+        for i, part in enumerate(parts):
+            parent = "/".join(parts[:i])
+            entries.setdefault(parent, {})[part] = ("-", digest) if i == len(parts) - 1 else ("d", None)
+    groups = sorted(entries.items(), key=lambda d: -len(d[1]))
+    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+        jobs = [pool.submit(check_parked_batch, groups[n::WORKERS]) for n in range(WORKERS)]
+        for job in jobs:
+            job.result()
+
+
+def prepare(reuse=False):
     directory = candidate()
     Path("site/.htaccess").write_bytes(production.rules())
     Path("stage/.htaccess").write_bytes(Path("Tools/staging.htaccess").read_bytes())
@@ -98,6 +127,15 @@ def prepare():
         hosting.require_wordpress(ftp)
         require_absent(ftp, BACKUP)
         require_absent(ftp, directory)
+        if reuse:
+            hosting.require_static(ftp, production.MARKER, PARKED)
+    if reuse:
+        print("Checking every path, file type and digest in the parked release without uploading.")
+        check_parked(files)
+        Path("prepared.json").write_text(json.dumps(files))
+        print(f"Reverified {len(files)} files over FTPS. No upload needed.")
+        return
+    with hosting.connect() as ftp:
         # Exercise both directory moves on an empty, unserved directory.
         probe = "/www/." + directory[1:]
         require_absent(ftp, probe)
@@ -178,19 +216,25 @@ def smoke(files):
         with urlopen(deploy.SITE + old, timeout=15) as response:
             if response.url != deploy.SITE + dest:
                 raise RuntimeError(f"Wrong redirect: {old}")
-    for path in ["wp-login.php", "wp-admin/", ".htaccess", "solar-democracy/"]:
+    for path in ["wp-login.php", "wp-admin/", "wp-json/", ".htaccess", "solar-democracy/"]:
         try:
-            with urlopen(deploy.SITE + path, timeout=15):
-                raise RuntimeError(f"Unexpected public route: {path}")
+            with urlopen(deploy.SITE + path, timeout=15) as response:
+                data = response.read(512)
+                if (path == "wp-login.php" and response.url == deploy.SITE + path
+                        and len(data) == 133 and deploy.digest(data) == LOGIN_INTERSTITIAL):
+                    print("Recognized the host's empty login interstitial.")
+                    continue
+                raise RuntimeError(f"Unexpected public route: {path}, status {response.status}, "
+                                   f"prefix SHA-256 {deploy.digest(data)}")
         except HTTPError as error:
             if error.code not in {403, 404, 410}:
                 raise
 
 
-def promote():
+def promote(reuse=False):
     if not deploy.PRODUCTION or release() != json.loads(Path("prepared.json").read_text()):
         raise ValueError("Missing or stale FTPS verification")
-    directory = candidate()
+    directory = PARKED if reuse else candidate()
     current = deploy.inventory(Path("site"))
     with hosting.connect() as ftp:
         hosting.require_wordpress(ftp)
@@ -218,4 +262,5 @@ def promote():
 
 
 if __name__ == "__main__":
-    {"prepare": prepare, "promote": promote, "rollback": rollback}[sys.argv[1]]()
+    {"prepare": prepare, "promote": promote, "rollback": rollback,
+     "recheck": lambda: prepare(True), "resume": lambda: promote(True)}[sys.argv[1]]()

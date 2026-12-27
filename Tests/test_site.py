@@ -36,6 +36,18 @@ class ReleaseChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unsafe file"):
             checks.inventory(self.root, "staging")
 
+    def test_production_cannot_overwrite_staging_or_wordpress_media(self):
+        self.write("robots.txt", "")
+        self.write("sitemap.xml", "")
+        checks.inventory(self.root, "production")
+        for directory in ("new-blog", "wp-content", "wp-admin", "wp-includes", "wp-json"):
+            with self.subTest(directory=directory):
+                folder = self.root / directory
+                folder.mkdir()
+                with self.assertRaisesRegex(ValueError, "Reserved production path"):
+                    checks.inventory(self.root, "production")
+                folder.rmdir()
+
     def test_preview_links_in_public_indices(self):
         for name in ("rss.xml", "articles.json", "search.json", "llms.txt"):
             with self.subTest(name=name):

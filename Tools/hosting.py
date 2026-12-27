@@ -82,7 +82,8 @@ def require_wordpress(ftp, path=LIVE):
 def require_static(ftp, marker, path=LIVE):
     root = listing(ftp, path)
     required = {"index.html", "sitemap.xml", "robots.txt", "new-blog", ".htaccess"}
-    if not required <= root.keys() or any(name.endswith(".php") for name in root):
+    if (not required <= root.keys() or {"wp-admin", "wp-includes", "wp-json"} & root.keys()
+            or any(name.lower().endswith(".php") for name in root)):
         raise ValueError("The static site is not active")
     if not read_bytes(ftp, path + "/.htaccess").startswith(marker):
         raise ValueError("Unknown production configuration")
