@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 560">
+  <defs>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#fff1d9" stroke-width="1" opacity=".4"/>
+    </pattern>
+    <filter id="ink">
+      <feTurbulence type="fractalNoise" baseFrequency=".65" numOctaves="3" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+  </defs>
+  <path fill="#314b79" d="M0 0h1000v560H0z"/>
+  <path fill="url(#grid)" d="M0 0h1000v560H0z"/>
+  <g fill="none" stroke="#fff1d9">
+    <path stroke-width="3" stroke-dasharray="10 8" d="M120 480H420M580 80H880"/>
+    <path stroke-width="8" d="M120 480C420 480 580 80 880 80"/>
+    <g stroke-width="4"><circle cx="420" cy="480" r="12"/><circle cx="580" cy="80" r="12"/></g>
+    <path fill="#fff1d9" d="M102 462h36v36h-36zM862 62h36v36h-36z"/>
+  </g>
+  <g fill="#ff6126">
+    <circle cx="268" cy="446" r="15"/><circle cx="350" cy="397" r="24"/>
+    <circle cx="450" cy="321" r="34"/><circle cx="573" cy="217" r="49"/><circle cx="740" cy="111" r="66"/>
+  </g>
+  <path d="M0 0h1000v560H0z" filter="url(#ink)" opacity=".3"/>
+</svg>

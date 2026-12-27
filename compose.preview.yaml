@@ -1,0 +1,11 @@
+name: egor-blog-preview
+services:
+  static:
+    image: nginx:alpine
+    ports:
+      - "127.0.0.1:8788:80"
+      - "127.0.0.1:8789:81"
+    volumes:
+      - ${BLOG_BUILD_ROOT:?}/preview:/site/preview:ro
+      - ${BLOG_BUILD_ROOT:?}/release:/site/release:ro
+      - ./Tools/preview.conf:/etc/nginx/conf.d/default.conf:ro

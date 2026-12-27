@@ -1,0 +1,27 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+. Tools/paths.sh
+
+case "${1:-}" in
+    serve|watch)
+        swiftpm run blog build
+        if [[ "$1" == watch ]]; then export BLOG_WATCH=1; fi
+        swiftpm run blog build --preview
+        docker compose -f compose.preview.yaml up -d --wait
+        for port in 8788 8789; do
+            curl --silent --show-error --fail --retry 5 --retry-connrefused -o /dev/null "http://127.0.0.1:$port/new-blog/"
+        done
+        echo "Preview    http://127.0.0.1:8788/new-blog/"
+        echo "Release    http://127.0.0.1:8789/new-blog/"
+        if [[ "$1" == watch ]]; then exec python3 Tools/watch.py; fi
+        ;;
+    stop) docker compose -f compose.preview.yaml down ;;
+    package)
+        [[ $# -eq 1 ]] || { echo "Использование: ./blog package" >&2; exit 2; }
+        swiftpm run blog build
+        python3 Tools/package_release.py
+        ;;
+    test) swiftpm test ;;
+    *) swiftpm run blog "$@" ;;
+esac
