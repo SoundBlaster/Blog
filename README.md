@@ -1,8 +1,8 @@
 # Egor Merkushev’s blog
 
-[Published blog](https://egormerkushev.ru/new-blog/) · [Archive](https://egormerkushev.ru/new-blog/archive/) · [Projects](https://egormerkushev.ru/new-blog/projects/) · [GitHub Actions](https://github.com/SoundBlaster/Blog/actions/workflows/blog.yml)
+[Published blog](https://egormerkushev.ru/) · [Archive](https://egormerkushev.ru/archive/) · [Projects](https://egormerkushev.ru/projects/) · [GitHub Actions](https://github.com/SoundBlaster/Blog/actions/workflows/blog.yml)
 
-Swift turns Markdown, custom page layouts and local assets into a static website. The host serves pages, media and machine-readable exports from `/new-blog/`. WordPress still serves the main domain independently.
+Swift turns Markdown, custom page layouts and local assets into a static website. REG.RU serves the generated files at the domain root. Adding an article or updating any of the seven hosted projects requires only a Git change. Production has no PHP or database dependency.
 
 ## Build from a clean checkout
 
@@ -29,18 +29,18 @@ The [publication settings](Sources/Blog/Publication.swift) choose the URL base, 
 | `staging` | `release/public/new-blog/` | Published content only. HTML has `noindex,nofollow`. | RSS, Markdown, JSON and `llms.txt` under `/new-blog/` |
 | `production` | `production/public/` | Published content with URLs at the domain root. HTML allows indexing. | Adds [robots.txt](https://www.rfc-editor.org/rfc/rfc9309) and an [XML sitemap](https://www.sitemaps.org/protocol.html) of canonical HTML pages |
 
-**Only staging is deployed.** CI builds production to check the future root layout. WordPress still controls the live domain's `/robots.txt` and sitemap. A robots file in a subdirectory cannot control crawling of that directory. An HTML robots directive offers no access control. Anyone can fetch staging pages and their linked exports.
+**A push to `main` publishes production.** Pull requests build and test all three modes. Use a manual run on `main` with target `staging` to refresh [the public preview](https://egormerkushev.ru/new-blog/). Its files are public even with `noindex`. Keep drafts and private assets out of both releases.
 
-The staging directory has its own [Apache configuration](Tools/staging.htaccess), installed once via ISPmanager as `/www/egormerkushev.ru/new-blog/.htaccess`. It declares [UTF-8](https://httpd.apache.org/docs/current/mod/mod_mime.html#addcharset) for Markdown and plain text, and sets `X-Robots-Tag: noindex, nofollow` on Markdown, text, JSON and XML. Restore this file when provisioning a fresh staging directory. Keep it out of the domain root. The deployment archive excludes dotfiles and leaves the server configuration in place.
+[Production rules](Tools/production.py) and [staging rules](Tools/staging.htaccess) have separate scopes. Both declare UTF-8 for text and Markdown. Only staging sends `X-Robots-Tag: noindex, nofollow` on exports. The staging configuration belongs inside `/new-blog/`. The domain root owns [robots.txt](https://egormerkushev.ru/robots.txt) and [sitemap.xml](https://egormerkushev.ru/sitemap.xml).
 
 Each page gets a self-referencing canonical URL, a description, [Open Graph](https://ogp.me/) metadata and JSON-LD. Articles use [BlogPosting](https://schema.org/BlogPosting) with a [Person](https://schema.org/Person) author, publication date and topic. Standalone project pages keep their custom metadata, with site URLs in the head adapted to the build. The [default share image](Public/assets/social.png) is a 1200 × 630 capture of [the local card template](Tools/social-card.html).
 
 ## Feeds and agent access
 
-- [RSS](https://egormerkushev.ru/new-blog/rss.xml) lists posts in reverse chronological order. Its [RSS 2.0](https://www.rssboard.org/rss-specification) items contain a summary and a permalink. Dates use midnight UTC because articles only store the calendar date.
-- [llms.txt](https://egormerkushev.ru/new-blog/llms.txt) follows the [llms.txt proposal](https://llmstxt.org/) and links to the archive, exports and projects.
-- [articles.json](https://egormerkushev.ru/new-blog/articles.json) is a JSON array of articles and editorial pages. Each record contains `title`, `summary`, `date`, `author`, `language`, `topic`, `kind`, `url`, `markdownURL`, `jsonURL` and an optional `cover`.
-- A post's [article.md](https://egormerkushev.ru/new-blog/2025/08/15/0al-zero-trust-agents-layer/article.md) contains its heading, byline, date, topic, permalink and body with absolute links. [article.json](https://egormerkushev.ru/new-blog/2025/08/15/0al-zero-trust-agents-layer/article.json) adds the same text as `markdown` to the index record. Both formats are discoverable through `rel="alternate"` links in the HTML head. The generator omits source front matter.
+- [RSS](https://egormerkushev.ru/rss.xml) lists posts in reverse chronological order. Its [RSS 2.0](https://www.rssboard.org/rss-specification) items contain a summary and a permalink. Dates use midnight UTC because articles only store the calendar date.
+- [llms.txt](https://egormerkushev.ru/llms.txt) follows the [llms.txt proposal](https://llmstxt.org/) and links to the archive, exports and projects.
+- [articles.json](https://egormerkushev.ru/articles.json) is a JSON array of articles and editorial pages. Each record contains `title`, `summary`, `date`, `author`, `language`, `topic`, `kind`, `url`, `markdownURL`, `jsonURL` and an optional `cover`.
+- A post's [article.md](https://egormerkushev.ru/2025/08/15/0al-zero-trust-agents-layer/article.md) contains its heading, byline, date, topic, permalink and body with absolute links. [article.json](https://egormerkushev.ru/2025/08/15/0al-zero-trust-agents-layer/article.json) adds the same text as `markdown` to the index record. Both formats are discoverable through `rel="alternate"` links in the HTML head. The generator omits source front matter.
 
 ## Write an article
 
@@ -70,7 +70,7 @@ Here is a diagram stored next to this article.
 ![Build diagram](diagram.svg)
 ```
 
-- Use paths relative to the site root. The generator adds `/new-blog` to Markdown destinations that start with `/`.
+- Use paths relative to the site root. Local previews and staging add `/new-blog` to absolute site paths. Production uses the root.
 - Set `language` to `ru` (default) or `en`. Supply a short `summary` for search, link previews and feeds. If omitted, the generator extracts a short passage from the body.
 - Store media alongside the article. Add `cover: cover.webp` to use a cover image. An adjacent `style.css` or `page.js` loads only on this page.
 - Set `kind: page` to list an entry under Projects instead of the chronological archive.
@@ -117,7 +117,7 @@ The [project renderers](Sources/Blog/Projects) produce static pages. A project o
 1. Register the local route, renderer, icon and summary in `Project.all`. For an app, set `application` to describe it with [SoftwareApplication](https://schema.org/SoftwareApplication) on its homepage. The support and privacy pages use WebPage.
 2. Return the homepage and its child pages from `pages(in:)`. The `context.page` helper takes a project-relative path, a title, a description and two Swift HTML builders for the head and body. Use `context.href("support/")` and `context.icon` for links. Keep relative links where JavaScript depends on their original spelling.
 3. Store assets in `Content/Projects/<slug>/`. Use `try context.documents("privacy")` for a pair of `privacy.en.md` and `privacy.ru.md` documents. Heading IDs include the language. MarkerMap's support files use matching sequences of level-two questions and single-paragraph answers. Markdown sources stay out of the build. The generator rejects HTML files inside project folders.
-4. Preserve old URLs and license notices when moving existing assets. Remove superseded pages from `Public/`. Extend the [project tests](Tests/SiteCoreTests/ProjectTests.swift) and check the generated routes, language selection and interactions under the staging prefix.
+4. Preserve old URLs and license notices when moving existing assets. Remove superseded pages from `Public/`. Extend the [project tests](Tests/SiteCoreTests/ProjectTests.swift) and check the generated routes, language selection and interactions at the root and under the staging prefix.
 
 ## Author’s Mac workflow
 
@@ -132,7 +132,7 @@ The optional [blog](blog) wrapper uses [Tools/paths.sh](Tools/paths.sh), the loc
 ./blog check --mode production
 ./blog build --mode preview
 ./blog build --mode staging
-./blog build --mode production  # Local verification only
+./blog build --mode production  # Build the root locally without uploading
 ./blog package           # Prepare an archive locally for ISPmanager
 ./blog stop
 ```
@@ -148,17 +148,17 @@ Watching updates only the preview. Run `./blog build` to refresh the release. Ct
 
 Run `python3 -m unittest discover -s Tests -p 'test_*.py'` for the deployment and artifact checker tests. CI runs the Swift tests and builds all three modes in separate directories. [The artifact checker](Tools/check_site.py) parses the generated HTML, JSON, RSS and sitemap. It checks canonical URLs, images, indexing directives, article metadata and alternate links against the files in each tree. It compares exported routes to source publications, checks that code blocks and links survive Markdown export, and rejects draft assets, unexpected Markdown files and local preview references.
 
-The workflow archives only `release/public/new-blog/`. The publish job runs the staging checks again after extraction and before touching the verified manifest or connecting to the host. When verifying changed exports over HTTPS, it checks the media type, robots directives and applicable charset on the same request that verifies the SHA-256 digest.
+CI packages only the selected release and checks it again after extraction. Local preview content never enters the archive. The HTTPS check validates the media type, robots directives and applicable charset while hashing each changed response.
 
 ## Deploy to REG.RU
 
-[The workflow](.github/workflows/blog.yml) tests and builds changes on pull requests. Only pushes to `main` and manual runs on `main` can publish. The deployment job receives the tested release archive and uses explicit FTPS with certificate verification. Each run builds the entire site. [The deployment script](Tools/deploy.py) compares each file’s SHA-256 digest with the [verified manifest](https://github.com/SoundBlaster/Blog/blob/deploy-state/manifest.json) on the separate `deploy-state` branch. Only new and changed files are uploaded and checked over HTTPS. An identical build skips FTPS and HTTPS entirely.
+[Build and publish blog](.github/workflows/blog.yml) deploys the selected artifact from `main` using explicit FTPS with certificate verification. The [deployment script](Tools/deploy.py) compares SHA-256 hashes against separate manifests on `deploy-state` for [production](https://github.com/SoundBlaster/Blog/blob/deploy-state/production.json) and [staging](https://github.com/SoundBlaster/Blog/blob/deploy-state/manifest.json). Only changed files are transferred and checked. The job verifies public bytes over HTTPS and reads back changed Apache rules over FTPS. An identical build skips both transfers.
 
 Before uploading, the workflow removes affected entries from the manifest. It restores them only after all changed URLs serve the expected bytes. A failed upload or verification therefore retries on the next run, even after a revert. The publish job needs `contents: write` to update the manifest. Keep `deploy-state` separate from `main`.
 
 Changes made directly on the hosting server cannot be detected by comparing builds. To repair a file, remove its entry from the manifest and run the workflow on `main`. If the manifest cannot be read, publishing stops.
 
-The GitHub environment `FTP` is restricted to branch `main`. Configure these values in the environment settings.
+The GitHub environment `FTP` is restricted to `main`. The workflow checks the staging path as a fixed account setting. It selects the separate, fixed production directory `/www/egormerkushev.ru` only for production and verifies the static site marker before uploading.
 
 | Type | Name | Value |
 | --- | --- | --- |
@@ -170,7 +170,15 @@ The GitHub environment `FTP` is restricted to branch `main`. Configure these val
 
 Uploads preserve remote files that are absent from the build. To withdraw an article, remove its previously published files separately. Reverting a commit and rebuilding restores changed files.
 
-For manual recovery, `./blog package` creates `release/new-blog.tar.gz` with NFC-normalized filenames. The archive contains the site contents directly. Extract it **only inside `/www/egormerkushev.ru/new-blog/`**, remove the temporary archive, then check the blog and the WordPress homepage.
+The local `./blog package` archive is for staging only. Extract it inside `/www/egormerkushev.ru/new-blog/` if that directory needs manual repair. Use a Git revert and the production workflow to roll back an ordinary content change.
+
+## WordPress compatibility and rollback
+
+[The migration index](Content/WordPress.json) preserves original RSS identifiers and published archive memberships. Imported articles retain their dated permalinks. The old feed and sitemap paths redirect to their replacements. The [Apache rules](Tools/production.py) also handle short links, single-post archives and pagination. Multi-post collections are rendered in [Swift](Sources/Blog/WordPress.swift). New articles need no WordPress entry.
+
+The host retains 145 existing JPEG and PNG files at their old URLs. The [checksum list](Tools/wordpress-media.json) contains only their public paths and hashes. Regular deployments preserve this directory and the staging copy. The database, server configuration, user accounts, comments and raw backups stay outside the generated site and Git.
+
+For an emergency return to WordPress, use [Inspect hosting or restore WordPress](.github/workflows/hosting.yml) on `main`. The default `inspect` operation is read-only. Selecting `restore-wordpress` parks the static site outside the web root and restores the preserved WordPress directory. This changes what the whole domain serves and also restores the staging snapshot from the cutover. Production uploads refuse to write to a WordPress root. Check the home page, feed and one old article after a rollback. Keep the original database intact while this recovery option is needed. See the [local recovery notes](Documentation/WordPress.md) for offline access.
 
 ## License and content rights
 

@@ -1,4 +1,4 @@
-"""Check the REG.RU document root without printing account or file contents."""
+"""Inspect REG.RU, guard production writes and restore the preserved WordPress tree."""
 import ftplib
 from functools import lru_cache
 from hashlib import sha256
@@ -12,6 +12,8 @@ from urllib.request import urlopen
 HOST = "server209.hosting.reg.ru"
 LIVE = "/www/egormerkushev.ru"
 STAGING = LIVE + "/new-blog"
+BACKUP = "/egormerkushev-before-static"
+PARKED = "/egormerkushev-after-rollback"
 ISSUER = "https://secure.globalsign.com/cacert/gsgccr6alphasslca2025.crt"
 WP_RULES = "00339b5f4478036afee61d18c297875b75ee89382a5ea4f78ec168d0e25d2da3"
 WP_FILES = set("""
@@ -89,6 +91,54 @@ def require_static(ftp, marker, path=LIVE):
         raise ValueError("Unknown production configuration")
 
 
+def require_absent(ftp, path):
+    parent, name = path.rsplit("/", 1)
+    if name in listing(ftp, parent or "/"):
+        raise ValueError(f"Refusing to replace {path}")
+
+
+def swap(ftp, source, destination):
+    """Never remove the live tree. Restore it immediately if promotion fails."""
+    require_absent(ftp, destination)
+    ftp.cwd("/")
+    try:
+        ftp.rename(LIVE, destination)
+    except (OSError, EOFError):
+        # The server may have applied a rename before its reply was lost.
+        with connect() as recovery:
+            if LIVE.split("/")[-1] not in listing(recovery, "/www"):
+                recovery.rename(destination, LIVE)
+        raise
+    try:
+        ftp.rename(source, LIVE)
+    except BaseException:
+        try:
+            ftp.rename(destination, LIVE)
+        except (OSError, EOFError, ftplib.Error):
+            with connect() as recovery:
+                if LIVE.split("/")[-1] not in listing(recovery, "/www"):
+                    recovery.rename(destination, LIVE)
+                elif source.split("/")[-1] not in listing(recovery, "/"):
+                    # The second rename succeeded. Confirm via a new connection.
+                    return
+        raise
+
+
+def rollback(marker):
+    with connect() as ftp:
+        require_wordpress(ftp, BACKUP)
+        if LIVE.split("/")[-1] in listing(ftp, "/www"):
+            require_static(ftp, marker)
+            swap(ftp, BACKUP, PARKED)
+        else:
+            # Interrupted after the first rename.
+            ftp.cwd("/")
+            ftp.rename(BACKUP, LIVE)
+    with connect() as restored:
+        require_wordpress(restored)
+    print("Restored the preserved WordPress directory.")
+
+
 def inspect(ftp):
     for parent, key in (("/", "www"), ("/www", "egormerkushev.ru")):
         entries = listing(ftp, parent)
@@ -100,13 +150,18 @@ def inspect(ftp):
     else:
         from production import MARKER
         require_static(ftp, MARKER)
-        print("Static production site confirmed.")
+        require_wordpress(ftp, BACKUP)
+        print("Static production and WordPress recovery directories confirmed.")
     stage = listing(ftp, STAGING)
     print(f"Staging: {len(stage)} entries, own rules: {'.htaccess' in stage}")
     print("Read-only inspection complete.")
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["restore-wordpress"]:
+        from production import MARKER
+        rollback(MARKER)
+        sys.exit(0)
     if sys.argv[1:] not in (["inspect"], ["check-static"], ["check-rules"]):
         sys.exit("Unknown hosting operation")
     with connect() as client:

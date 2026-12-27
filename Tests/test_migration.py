@@ -5,19 +5,19 @@ import unittest
 from unittest.mock import MagicMock, call, patch
 from urllib.parse import quote
 
-from Tools import deploy, hosting, migrate, production
+from Tools import deploy, hosting, production
 
 
 class MigrationTests(unittest.TestCase):
     def test_no_hidden_wordpress_payload_or_active_code_in_image_allowlist(self):
-        images = migrate.media_inventory()
+        images = production.media_inventory()
         self.assertEqual(len(images), 145)
         self.assertFalse(any("/." in p or "\\" in p for p in images))
         for path in ["wp-config.php", "wp-content/uploads/2020/02/secret.php",
                      "wp-content/uploads/2020/01/../leak.jpg", "wp-content/uploads/2020/01/.env.jpg"]:
-            with self.subTest(path=path), patch.object(migrate.json, "loads", return_value={path: "a"*64}):
+            with self.subTest(path=path), patch.object(production.json, "loads", return_value={path: "a"*64}):
                 with self.assertRaises(ValueError):
-                    migrate.media_inventory()
+                    production.media_inventory()
 
     def test_aliases_and_feed_ids_survive_the_migration(self):
         pages = production.routes()
@@ -50,9 +50,9 @@ class MigrationTests(unittest.TestCase):
         with patch.object(hosting, "connect") as connect, patch.object(hosting, "require_wordpress"), \
              patch.object(hosting, "require_static"), patch.object(hosting, "listing", return_value={"egormerkushev.ru": ()}):
             connect.return_value.__enter__.return_value = client
-            migrate.rollback()
+            hosting.rollback(production.MARKER)
         self.assertEqual(client.rename.call_args_list, [
-            call(hosting.LIVE, migrate.PARKED), call(migrate.BACKUP, hosting.LIVE)])
+            call(hosting.LIVE, hosting.PARKED), call(hosting.BACKUP, hosting.LIVE)])
         client.delete.assert_not_called()
 
     def test_failed_promotion_restores_wordpress_immediately(self):
@@ -60,16 +60,16 @@ class MigrationTests(unittest.TestCase):
         client.rename.side_effect = [None, PermissionError("denied"), None]
         with patch.object(hosting, "listing", return_value={"www": ()}):
             with self.assertRaises(PermissionError):
-                migrate.swap(client, "/candidate", migrate.BACKUP)
+                hosting.swap(client, "/candidate", hosting.BACKUP)
         self.assertEqual(client.rename.call_args_list, [
-            call(hosting.LIVE, migrate.BACKUP), call("/candidate", hosting.LIVE),
-            call(migrate.BACKUP, hosting.LIVE)])
+            call(hosting.LIVE, hosting.BACKUP), call("/candidate", hosting.LIVE),
+            call(hosting.BACKUP, hosting.LIVE)])
 
     def test_existing_backup_blocks_the_first_rename(self):
         client = MagicMock()
-        with patch.object(hosting, "listing", return_value={migrate.BACKUP[1:]: ()}):
+        with patch.object(hosting, "listing", return_value={hosting.BACKUP[1:]: ()}):
             with self.assertRaises(ValueError):
-                migrate.swap(client, "/candidate", migrate.BACKUP)
+                hosting.swap(client, "/candidate", hosting.BACKUP)
         client.rename.assert_not_called()
 
     def test_lost_reply_after_moving_wordpress_uses_a_fresh_connection(self):
@@ -77,8 +77,8 @@ class MigrationTests(unittest.TestCase):
         client.rename.side_effect = EOFError()
         with patch.object(hosting, "connect") as connect, patch.object(hosting, "listing", return_value={}):
             with self.assertRaises(EOFError):
-                migrate.swap(client, "/candidate", migrate.BACKUP)
-            connect.return_value.__enter__.return_value.rename.assert_called_once_with(migrate.BACKUP, hosting.LIVE)
+                hosting.swap(client, "/candidate", hosting.BACKUP)
+            connect.return_value.__enter__.return_value.rename.assert_called_once_with(hosting.BACKUP, hosting.LIVE)
 
     def test_unexpected_wp_file_blocks_cutover(self):
         with patch.object(hosting, "listing", return_value=dict.fromkeys(hosting.WP_FILES | {"extra"})):

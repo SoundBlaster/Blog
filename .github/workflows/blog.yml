@@ -9,8 +9,8 @@ on:
       target:
         description: Publish a tested release
         type: choice
-        default: staging
-        options: [staging, production, migrate]
+        default: production
+        options: [production, staging]
 
 permissions:
   contents: read
@@ -30,6 +30,8 @@ jobs:
           apt-get install -y --no-install-recommends python3
       - name: Test the generator and check all publication modes
         shell: bash
+        env:
+          BUNDLE: ${{ inputs.target || 'production' }}
         run: |
           set -euo pipefail
           BLOG_BUILD_ROOT=$(mktemp -d)
@@ -41,14 +43,16 @@ jobs:
           python3 Tools/check_site.py preview "$BLOG_BUILD_ROOT/preview/public/new-blog" --content Content/Articles
           python3 Tools/check_site.py production "$BLOG_BUILD_ROOT/production/public" --content Content/Articles
           python3 Tools/check_site.py staging "$BLOG_BUILD_ROOT/release/public/new-blog" --content Content/Articles
-          tar -czf production.tar.gz -C "$BLOG_BUILD_ROOT/production/public" .
-          tar -czf new-blog.tar.gz -C "$BLOG_BUILD_ROOT/release/public/new-blog" .
+          case "$BUNDLE" in
+            production) tree="$BLOG_BUILD_ROOT/production/public" ;;
+            staging) tree="$BLOG_BUILD_ROOT/release/public/new-blog" ;;
+            *) exit 1 ;;
+          esac
+          tar -czf blog-release.tar.gz -C "$tree" .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: blog-release
-          path: |
-            production.tar.gz
-            new-blog.tar.gz
+          path: blog-release.tar.gz
           if-no-files-found: error
           retention-days: 7
 
@@ -66,15 +70,15 @@ jobs:
       contents: write
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'SoundBlaster/Blog'
     runs-on: ubuntu-24.04
-    timeout-minutes: 55
+    timeout-minutes: 35
     environment:
       name: FTP
-      url: ${{ (inputs.target || 'staging') == 'staging' && 'https://egormerkushev.ru/new-blog/' || 'https://egormerkushev.ru/' }}
+      url: ${{ inputs.target == 'staging' && 'https://egormerkushev.ru/new-blog/' || 'https://egormerkushev.ru/' }}
     concurrency:
       group: publish-new-blog
       cancel-in-progress: false
     env:
-      BLOG_TARGET: ${{ inputs.target == 'migrate' && 'production' || inputs.target || 'staging' }}
+      BLOG_TARGET: ${{ inputs.target || 'production' }}
       FTP_HOST: ${{ vars.FTP_HOST }}
       FTP_PORT: ${{ vars.FTP_PORT }}
       FTP_USER: ${{ vars.FTP_USER }}
@@ -99,42 +103,9 @@ jobs:
           test "$FTP_REMOTE_ROOT" = /www/egormerkushev.ru/new-blog
           test -n "$FTP_USER"
           mkdir site
-          if [[ "$BLOG_TARGET" == production ]]; then
-            tar -xzf production.tar.gz -C site --no-same-owner
-          else
-            tar -xzf new-blog.tar.gz -C site --no-same-owner
-          fi
+          tar -xzf blog-release.tar.gz -C site --no-same-owner
           python3 Tools/check_site.py "$BLOG_TARGET" site --content Content/Articles
-      - name: Verify the parked release against both tested sites
-        if: github.event_name == 'workflow_dispatch' && inputs.target == 'migrate'
-        env:
-          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
-        run: |
-          set -euo pipefail
-          mkdir stage
-          tar -xzf new-blog.tar.gz -C stage --no-same-owner
-          python3 Tools/check_site.py staging stage --content Content/Articles
-          python3 -u -m Tools.migrate recheck
-      - name: Confirm the tested commit before moving the document root
-        if: github.event_name == 'workflow_dispatch' && inputs.target == 'migrate'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/contents?ref=deploy-state" --jq '[.[] | select(.name=="production.json")] | length')" = 0
-      - name: Switch directories, verify HTTPS and restore WordPress on failure
-        if: github.event_name == 'workflow_dispatch' && inputs.target == 'migrate'
-        env:
-          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
-        run: python3 -u -m Tools.migrate resume
-      - name: Record the verified production manifest
-        if: github.event_name == 'workflow_dispatch' && inputs.target == 'migrate'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 Tools/deploy.py initialize
       - name: Select files by SHA-256
-        if: inputs.target != 'migrate'
         id: delta
         env:
           GH_TOKEN: ${{ github.token }}
@@ -143,7 +114,7 @@ jobs:
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
           python3 Tools/deploy.py prepare
       - name: Install lftp and validate the hosting intermediate certificate
-        if: steps.delta.outcome == 'success' && steps.delta.outputs.count != '0'
+        if: steps.delta.outputs.count != '0'
         run: |
           set -euo pipefail
           sudo apt-get update -qq
@@ -154,7 +125,7 @@ jobs:
           openssl verify -CAfile /etc/ssl/certs/ca-certificates.crt intermediate.pem
           cat /etc/ssl/certs/ca-certificates.crt intermediate.pem > "$RUNNER_TEMP/hosting.pem"
       - name: Upload only changed files to the selected static site
-        if: steps.delta.outcome == 'success' && steps.delta.outputs.count != '0'
+        if: steps.delta.outputs.count != '0'
         env:
           LFTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
           GH_TOKEN: ${{ github.token }}
@@ -191,7 +162,7 @@ jobs:
             FTP_PASSWORD="$LFTP_PASSWORD" python3 Tools/hosting.py check-rules
           fi
       - name: Verify changed files and record SHA-256 hashes
-        if: steps.delta.outcome == 'success' && steps.delta.outputs.count != '0'
+        if: steps.delta.outputs.count != '0'
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 Tools/deploy.py finish

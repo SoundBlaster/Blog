@@ -36,8 +36,4 @@ jobs:
           HOSTING_ACTION: ${{ inputs.action }}
         run: |
           set -euo pipefail
-          case "$HOSTING_ACTION" in
-            inspect) python3 -u Tools/hosting.py inspect ;;
-            restore-wordpress) python3 -u -m Tools.migrate rollback ;;
-            *) exit 1 ;;
-          esac
+          python3 -u Tools/hosting.py "$HOSTING_ACTION"

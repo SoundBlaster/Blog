@@ -40,10 +40,8 @@ def save(previous, sha, files, message):
     if previous == files:
         return sha
     data = json.dumps(files, sort_keys=True, indent=2, ensure_ascii=False) + "\n"
-    payload = dict(message=message, branch=BRANCH,
+    payload = dict(message=message, branch=BRANCH, sha=sha,
                    content=base64.b64encode(data.encode()).decode())
-    if sha is not None:
-        payload["sha"] = sha
     response = subprocess.check_output(
         ["gh", "api", "--method", "PUT", STATE, "--input", "-"],
         input=json.dumps(payload).encode())
@@ -64,7 +62,10 @@ def plan(root, dest, previous):
 
 def prepare():
     if PRODUCTION:
-        from production import rules
+        if __package__:
+            from .production import rules
+        else:
+            from production import rules
         Path("site/.htaccess").write_bytes(rules())
     entry = json.loads(subprocess.check_output(["gh", "api", STATE + "?ref=" + BRANCH]))
     previous = json.loads(base64.b64decode(entry["content"]))
@@ -115,15 +116,5 @@ def finish():
     print(f"Verified {len(public)} changed files over HTTPS.")
 
 
-def initialize():
-    if not PRODUCTION:
-        raise ValueError("Only the root migration can initialize production state")
-    current = inventory(Path("site"))
-    if json.loads(Path("verified-production.json").read_text()) != current:
-        raise ValueError("Unverified production release")
-    # A concurrent or pre-existing state file makes the create request fail.
-    save({}, None, current, "Record the first verified production release")
-
-
 if __name__ == "__main__":
-    {"prepare": prepare, "finish": finish, "initialize": initialize}[sys.argv[1]]()
+    {"prepare": prepare, "finish": finish}[sys.argv[1]]()

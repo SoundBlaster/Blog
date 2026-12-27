@@ -8,6 +8,16 @@ from urllib.parse import quote
 ORIGIN = "https://egormerkushev.ru"
 MARKER = b"# egormerkushev.ru static v1\n"
 CONTENT = Path("Content/Articles")
+MEDIA = Path("Tools/wordpress-media.json")
+
+
+def media_inventory():
+    files = json.loads(MEDIA.read_bytes())
+    for name, digest in files.items():
+        if not (re.fullmatch(r"wp-content/uploads/20[0-9]{2}/[01][0-9]/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.(?:jpe?g|png)", name)
+                and re.fullmatch("[a-f0-9]{64}", digest)):
+            raise ValueError("Unexpected legacy image")
+    return files
 
 
 def routes(content=CONTENT):
