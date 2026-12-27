@@ -1,3 +1,4 @@
+from email.message import Message
 import json
 import os
 from pathlib import Path
@@ -78,3 +79,32 @@ class DeploymentTests(unittest.TestCase):
             request.assert_called_once_with(response.url, timeout=45)
             with self.assertRaises(RuntimeError):
                 deploy.verify("я/index.html", deploy.digest(b"two"))
+
+    def test_staging_headers_share_the_digest_request(self):
+        response = MagicMock()
+        response.url = deploy.SITE + "post/article.md"
+        response.read.return_value = b"# Hello"
+        response.headers = Message()
+        response.headers["Content-Type"] = "text/markdown; charset=UTF-8"
+        response.headers["X-Robots-Tag"] = "noindex, nofollow"
+        with patch.object(deploy, "urlopen") as request:
+            request.return_value.__enter__.return_value = response
+            deploy.verify("post/article.md", deploy.digest(b"# Hello"))
+            request.assert_called_once_with(response.url, timeout=45)
+            response.headers.replace_header("Content-Type", "text/markdown")
+            with self.assertRaisesRegex(RuntimeError, "charset"):
+                deploy.verify("post/article.md", deploy.digest(b"# Hello"))
+
+    def test_reject_indexable_exports_or_html_fallbacks(self):
+        for name, mime in (("llms.txt", "text/plain; charset=utf-8"), ("rss.xml", "text/xml"),
+                           ("articles.json", "application/json"), ("article.md", "text/markdown; charset=utf-8")):
+            with self.subTest(name=name):
+                headers = Message()
+                headers["Content-Type"] = mime
+                with self.assertRaisesRegex(RuntimeError, "X-Robots-Tag"):
+                    deploy.verify_headers(Path(name), headers)
+                headers["X-Robots-Tag"] = "nofollow, noindex"
+                deploy.verify_headers(Path(name), headers)
+                headers.replace_header("Content-Type", "text/html")
+                with self.assertRaisesRegex(RuntimeError, "Content-Type"):
+                    deploy.verify_headers(Path(name), headers)

@@ -1,0 +1,6 @@
+AddCharset UTF-8 .md .txt
+<IfModule mod_headers.c>
+  <FilesMatch "\.(md|txt|json|xml)$">
+    Header set X-Robots-Tag "noindex, nofollow"
+  </FilesMatch>
+</IfModule>

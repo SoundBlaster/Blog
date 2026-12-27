@@ -31,6 +31,8 @@ The [publication settings](Sources/Blog/Publication.swift) choose the URL base, 
 
 **Only staging is deployed.** CI builds production to check the future root layout. WordPress still controls the live domain's `/robots.txt` and sitemap. A robots file in a subdirectory cannot control crawling of that directory. An HTML robots directive offers no access control. Anyone can fetch staging pages and their linked exports.
 
+The staging directory has its own [Apache configuration](Tools/staging.htaccess), installed once via ISPmanager as `/www/egormerkushev.ru/new-blog/.htaccess`. It declares [UTF-8](https://httpd.apache.org/docs/current/mod/mod_mime.html#addcharset) for Markdown and plain text, and sets `X-Robots-Tag: noindex, nofollow` on Markdown, text, JSON and XML. Restore this file when provisioning a fresh staging directory. Keep it out of the domain root. The deployment archive excludes dotfiles and leaves the server configuration in place.
+
 Each page gets a self-referencing canonical URL, a description, [Open Graph](https://ogp.me/) metadata and JSON-LD. Articles use [BlogPosting](https://schema.org/BlogPosting) with a [Person](https://schema.org/Person) author, publication date and topic. Standalone project pages keep their custom metadata, with site URLs in the head adapted to the build. The [default share image](Public/assets/social.png) is a 1200 × 630 capture of [the local card template](Tools/social-card.html).
 
 ## Feeds and agent access
@@ -125,9 +127,9 @@ Watching updates only the preview. Run `./blog build` to refresh the release. Ct
 
 ## Validate a release
 
-Run `python3 -m unittest discover -s Tests -p 'test_*.py'` for the deployment and artifact checker tests. CI runs the Swift tests and builds all three modes in separate directories. [The artifact checker](Tools/check_site.py) parses the generated HTML, JSON, RSS and sitemap. It checks canonical URLs, images, indexing directives, article metadata and alternate links against the files in each tree. It also compares exported routes to source publications and rejects draft assets, unexpected Markdown files and local preview references.
+Run `python3 -m unittest discover -s Tests -p 'test_*.py'` for the deployment and artifact checker tests. CI runs the Swift tests and builds all three modes in separate directories. [The artifact checker](Tools/check_site.py) parses the generated HTML, JSON, RSS and sitemap. It checks canonical URLs, images, indexing directives, article metadata and alternate links against the files in each tree. It compares exported routes to source publications, checks that code blocks and links survive Markdown export, and rejects draft assets, unexpected Markdown files and local preview references.
 
-The workflow archives only `release/public/new-blog/`. The publish job runs the staging checks again after extraction and before touching the verified manifest or connecting to the host.
+The workflow archives only `release/public/new-blog/`. The publish job runs the staging checks again after extraction and before touching the verified manifest or connecting to the host. When verifying changed exports over HTTPS, it checks the media type, robots directives and applicable charset on the same request that verifies the SHA-256 digest.
 
 ## Deploy to REG.RU
 

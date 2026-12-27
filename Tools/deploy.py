@@ -70,6 +70,21 @@ def prepare():
         print(f"count={len(changed)}", file=output)
 
 
+def verify_headers(path, headers):
+    # Staging exports have no HTML head. Check the policy on the same GET.
+    types = {".md": {"text/markdown"}, ".txt": {"text/plain"}, ".json": {"application/json"},
+             ".xml": {"application/rss+xml", "application/xml", "text/xml"}}
+    if path.suffix not in types:
+        return
+    if headers.get_content_type() not in types[path.suffix]:
+        raise RuntimeError(f"Wrong Content-Type: {path}")
+    if path.suffix in {".md", ".txt"} and headers.get_content_charset() != "utf-8":
+        raise RuntimeError(f"Missing UTF-8 charset: {path}")
+    directives = {s.strip().lower() for s in headers.get("X-Robots-Tag", "").split(",")}
+    if not {"noindex", "nofollow"} <= directives:
+        raise RuntimeError(f"Missing staging X-Robots-Tag: {path}")
+
+
 def verify(name, expected):
     path = Path(name)
     route = name if path.name != "index.html" else name[:-len("index.html")]
@@ -77,6 +92,7 @@ def verify(name, expected):
     with urlopen(url, timeout=45) as response:
         if response.url != url or digest(response.read()) != expected:
             raise RuntimeError(f"Published SHA-256 mismatch: {name}")
+        verify_headers(path, response.headers)
 
 
 def finish():
