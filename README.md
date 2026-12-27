@@ -84,7 +84,7 @@ Here is a diagram stored next to this article.
 
 1. For a standard [article](Content/Articles/wp-451/article.md), edit the shared layout in [Pages.swift](Sources/Blog/Pages.swift) and the typography in [blog.css](Public/assets/blog.css).
 2. For a custom page, register a Swift `Page` in [Site.swift](Sources/Blog/Site.swift). [SolarEssay.swift](Sources/Blog/SolarEssay.swift) builds a table of contents and inserts an interactive example after a particular section. The manuscript and assets stay in the author's local preview.
-3. For a project with its own design, register a `ProjectSite` in the [project catalog](Sources/Blog/Projects/Project.swift). The catalog also feeds the project listing, search, social previews and `llms.txt`. Existing standalone sites such as [MarkerMap](Public/markermap/index.html) still work from `Public/<name>/`. An external project can point directly to its repository.
+3. For a project with its own design, register a `ProjectSite` in the [project catalog](Sources/Blog/Projects/Project.swift). The catalog also feeds the project listing, search, social previews and `llms.txt`. External entries such as SpecGraph can point directly to a repository.
 
 For example, inside `Blog.makeSite()` you can reuse the navigation, theme and search.
 
@@ -102,11 +102,22 @@ A page can also supply its own complete HTML document. Interpolated strings are 
 
 ### Build a project site
 
-[BuildHunter](Sources/Blog/Projects/BuildHunter.swift) shares a header and footer across its landing page, support page and privacy policy. The landing page has its own layout. Edit the English and Russian documents in [Content/Projects/buildhunter](Content/Projects/buildhunter). Each language has its own heading IDs. The language switcher preserves `?lang=ru` or `?lang=en` in navigation links.
+The [project renderers](Sources/Blog/Projects) produce static pages. A project owns its navigation, typography, language switching and interactions. The blog supplies the URL prefix and publication metadata. Each project's [content folder](Content/Projects) holds its Markdown documents and public assets.
 
-- Register a local route such as `/buildhunter/` and keep its assets in the matching `Content/Projects/buildhunter/` folder. The build copies public assets and renders Markdown into HTML. The Markdown sources stay out of the published tree.
-- Return a homepage and any child pages from `pages(in:)`. Use `context.href("support/")` for a project link and `context.icon` for the catalog icon. The build adds the host prefix. Remove any old copies of generated pages from `Public/` to avoid duplicate output paths.
-- Set `application` on the catalog entry to describe an app with [SoftwareApplication](https://schema.org/SoftwareApplication) on its homepage. Its support and privacy pages keep the WebPage type. An optional `legacyIcon` keeps an existing icon URL working from the same source image.
+| Project | What to reuse | Published paths under the project route |
+| --- | --- | --- |
+| [BuildHunter](Sources/Blog/Projects/BuildHunter.swift) | Shared navigation and a legacy icon URL | `/buildhunter/`, `support/`, `privacy/` |
+| [Endless Answers](Sources/Blog/Projects/EndlessAnswers.swift) | A small bilingual landing page with feature cards | `/8ball/`, `support/`, `privacy/` |
+| [Funny Kids Poems 2](Sources/Blog/Projects/FunnyKidsPoems.swift) | One policy page with two language anchors | `/fkpm2/`, `privacy.html` |
+| [Dreams](Sources/Blog/Projects/Dreams.swift) | A video background, poster and reduced motion support | `/dreams/`, `support/`, `privacy/` |
+| [MarkerMap](Sources/Blog/Projects/MarkerMap.swift) | Localized media, a dialog and bilingual FAQ disclosures | `/markermap/`, `support/`, `privacy/` |
+| [7 of 10](Sources/Blog/Projects/SevenOfTen.swift) | Interactive compression demo and custom sharing metadata | `/7of10/`, `support/`, `privacy/` |
+| [Voxel Race](Sources/Blog/Projects/VoxelRace.swift) | Distinct landing and information layouts | `/voxelrace/`, `support/`, `privacy/` |
+
+1. Register the local route, renderer, icon and summary in `Project.all`. For an app, set `application` to describe it with [SoftwareApplication](https://schema.org/SoftwareApplication) on its homepage. The support and privacy pages use WebPage.
+2. Return the homepage and its child pages from `pages(in:)`. The `context.page` helper takes a project-relative path, a title, a description and two Swift HTML builders for the head and body. Use `context.href("support/")` and `context.icon` for links. Keep relative links where JavaScript depends on their original spelling.
+3. Store assets in `Content/Projects/<slug>/`. Use `try context.documents("privacy")` for a pair of `privacy.en.md` and `privacy.ru.md` documents. Heading IDs include the language. MarkerMap's support files use matching sequences of level-two questions and single-paragraph answers. Markdown sources stay out of the build. The generator rejects HTML files inside project folders.
+4. Preserve old URLs and license notices when moving existing assets. Remove superseded pages from `Public/`. Extend the [project tests](Tests/SiteCoreTests/ProjectTests.swift) and check the generated routes, language selection and interactions under the staging prefix.
 
 ## Author’s Mac workflow
 

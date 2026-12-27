@@ -4,6 +4,12 @@ import Markdown
 /// A Markdown document with stable per-document section identifiers.
 /// Raw tags in editorial content are text. Trusted embeds belong in a Swift page.
 public struct ArticleBody {
+  public enum Style {
+    case article
+    /// Preserve the supplied punctuation and the compact lists used by product pages.
+    case project
+  }
+
   public struct Section {
     public let id: String
     public let title: String
@@ -29,12 +35,29 @@ public struct ArticleBody {
       options: .init(orderedListNumerals: .incrementing(start: 1))) ?? ""
   }
 
+  /// Short answers for a custom disclosure layout. Require one paragraph per question
+  /// so an unpaired heading or extra block cannot silently disappear from the page.
+  public static func questions(_ source: String, base: BasePath) throws -> [(
+    title: String, answer: HTML
+  )] {
+    let blocks = Array(Document(parsing: source, options: .disableSmartOpts).children)
+    guard !blocks.isEmpty, blocks.count.isMultiple(of: 2) else {
+      throw SiteError("Expected a heading and a paragraph for each question")
+    }
+    return try stride(from: 0, to: blocks.count, by: 2).map { i in
+      guard let heading = blocks[i] as? Heading, heading.level == 2,
+        !heading.plainText.isEmpty, let answer = blocks[i + 1] as? Paragraph
+      else { throw SiteError("Invalid question \(i / 2 + 1)") }
+      return (heading.plainText, try children(answer, base))
+    }
+  }
+
   public init(
-    _ source: String, base: BasePath, sectionIDPrefix: String = "",
+    _ source: String, base: BasePath, sectionIDPrefix: String = "", style: Style = .article,
     afterSection: (Section) -> HTML = { _ in "" }
   ) throws {
     self.base = base
-    document = Document(parsing: source)
+    document = Document(parsing: source, options: style == .project ? .disableSmartOpts : [])
     words = source.split(whereSeparator: \.isWhitespace).count
     var headings: [Section] = []
     var parts: [HTML] = []
@@ -46,7 +69,7 @@ public struct ArticleBody {
         headings.append(section)
         parts.append("<h2 id=\"\(section.id)\">\(try Self.children(node, base))</h2>")
       } else {
-        parts.append(try Self.render(node, base))
+        parts.append(try Self.render(node, base, style: style))
       }
     }
     if let last = headings.last { parts.append(afterSection(last)) }
@@ -54,12 +77,19 @@ public struct ArticleBody {
     html = HTMLBuilder.buildArray(parts)
   }
 
-  private static func children(_ node: any Markup, _ base: BasePath) throws -> HTML {
-    HTMLBuilder.buildArray(try node.children.map { try render($0, base) })
+  private static func children(_ node: any Markup, _ base: BasePath, style: Style = .article) throws
+    -> HTML
+  {
+    HTMLBuilder.buildArray(try node.children.map { try render($0, base, style: style) })
   }
 
-  private static func render(_ node: any Markup, _ base: BasePath) throws -> HTML {
-    let body = try children(node, base)
+  private static func render(_ node: any Markup, _ base: BasePath, style: Style) throws -> HTML {
+    if style == .project, node is ListItem, node.childCount == 1,
+      let paragraph = node.child(at: 0) as? Paragraph
+    {
+      return "<li>\(try children(paragraph, base, style: style))</li>"
+    }
+    let body = try children(node, base, style: style)
     switch node {
     case let t as Text: return "\(t.string)"
     case let t as InlineCode: return "<code>\(t.code)</code>"
