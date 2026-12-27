@@ -54,7 +54,7 @@ struct SevenOfTen: ProjectSite {
       <link rel="preload" as="image" href="assets/mona-lisa.jpg" fetchpriority="high">
       <link rel="preload" as="font" type="font/woff2" href="assets/fonts/gatchina-regular.woff2" crossorigin>
       <link rel="preload" as="font" type="font/woff2" href="assets/fonts/gatchina-italic.woff2" crossorigin>
-      <link rel="stylesheet" href="landing.css?v=6">
+      <link rel="stylesheet" href="landing.css?v=7">
       <script>
         // Pick the language before first paint so English visitors don't see Russian copy flash.
         (() => {

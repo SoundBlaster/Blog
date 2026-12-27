@@ -12,6 +12,12 @@
 @keyframes pulse{0%{transform:scale(.6);opacity:.7}100%{transform:scale(1.8);opacity:0}}
 .presets button:not([aria-pressed=true]):hover{background:#f3f2ec}
 .comparison:has(input:focus-visible) .comparison-divider>span{box-shadow:0 0 0 3px var(--purple),0 2px 16px #0002}
+/* Keep the 45px handle and its focus ring on screen. The line still follows the exact split. */
+@media(max-width:760px){
+  .comparison-divider{left:0;width:100%;transform:none;background:none}
+  .comparison-divider::before{content:"";position:absolute;inset-block:0;left:var(--split);width:1.5px;transform:translateX(-50%);background:#fff9}
+  .comparison-divider>span{left:clamp(12px,var(--split),100% - 12px)}
+}
 .closing-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px 28px;margin-top:28px}.closing-actions .text-link{margin-top:0}
 .button-dark:active{transform:translateY(0)}
 /* Scroll reveal, only when JavaScript runs */
