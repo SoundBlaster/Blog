@@ -63,7 +63,7 @@ extension Layout {
     }
   }
 
-  func projects(_ pages: [Article]) -> Page {
+  func projects(_ pages: [Article], catalog: [Project]) -> Page {
     Page("/projects/") {
       document(
         "Проекты", active: "/projects/",
@@ -71,7 +71,7 @@ extension Layout {
           "Проекты Егора Меркушева. SpecGraph, BuildHunter и приложения для Mac, iPhone, iPad и Apple TV."
       ) {
         "<div class=\"wrap listing\"><h1>Проекты</h1><div class=\"projects\">"
-        for project in Project.all {
+        for project in catalog {
           """
           <a class="project" href="\(project.href(base))">
           <img alt="" width="76" height="76" src="\(base(project.icon))">
@@ -106,39 +106,4 @@ extension Layout {
       }
     }
   }
-}
-
-struct Project {
-  let route, name, icon, summary: String
-  func href(_ base: BasePath) -> String {
-    route.hasPrefix("https://") ? route : base(route)
-  }
-
-  static let all = [
-    Project(
-      route: "https://github.com/0al-spec/SpecGraph", name: "SpecGraph",
-      icon: "/assets/specgraph.svg?v=2",
-      summary: "От замысла продукта к графу проверяемых спецификаций. GitHub ↗"),
-    Project(
-      route: "/buildhunter/", name: "BuildHunter", icon: "/assets/buildhunter.png",
-      summary: "Поиск кэшей и артефактов сборки на Mac."),
-    Project(
-      route: "/markermap/", name: "MarkerMap", icon: "/markermap/media/icon.png",
-      summary: "Сортировка маркеров по цвету с помощью фотографии."),
-    Project(
-      route: "/7of10/", name: "7 из 10", icon: "/7of10/assets/apple-touch-icon.png",
-      summary: "Сжатие фотографий на iPhone и iPad."),
-    Project(
-      route: "/dreams/", name: "Dreams", icon: "/dreams/assets/dreams-icon.png",
-      summary: "Цифровой дождь для Apple TV."),
-    Project(
-      route: "/voxelrace/", name: "Voxel Race", icon: "/voxelrace/assets/app-icon.png",
-      summary: "Гонки в воксельном мире."),
-    Project(
-      route: "/fkpm2/", name: "Потешки 2", icon: "/fkpm2/assets/icon.png",
-      summary: "Сборник детских стихов и потешек."),
-    Project(
-      route: "/8ball/", name: "Endless Answers", icon: "/8ball/assets/oracle.png",
-      summary: "Шар предсказаний."),
-  ]
 }

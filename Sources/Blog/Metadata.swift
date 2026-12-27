@@ -4,7 +4,9 @@ import SiteCore
 extension Publication {
   /// Apply the same indexing policy to hand-written landing pages and Swift pages.
   /// Existing rich previews of standalone apps are kept, with their URLs rebased.
-  func annotate(_ source: String, route: String, article: Article?, feature: Article) throws
+  func annotate(
+    _ source: String, route: String, article: Article?, feature: Article, project: Project?
+  ) throws
     -> String
   {
     guard let end = source.range(of: "</head>", options: .caseInsensitive) else {
@@ -26,7 +28,6 @@ extension Publication {
     let description =
       article?.summary ?? descriptionMatch.map { Self.decoded(String($0.1)) } ?? title
     let language = head.firstMatch(of: #/<html\s+lang="([^"]+)"/#).map { String($0.1) } ?? "ru"
-    let project = Project.all.first { route.hasPrefix($0.route) && !$0.route.hasPrefix("https:") }
     let image = project.map { url($0.icon) } ?? image(for: route == "/" ? feature : article)
     let imageAlt =
       project?.name ?? (route == "/" ? feature.title : article?.cover == nil ? Self.author : title)
@@ -51,6 +52,12 @@ extension Publication {
           "sameAs": ["https://github.com/SoundBlaster"],
         ] as [String: Any],
       ]
+      if let project, project.route == route, let app = project.application {
+        data["@type"] = "SoftwareApplication"
+        data["name"] = project.name
+        data["operatingSystem"] = app.platform
+        data["applicationCategory"] = app.category
+      }
       if let article {
         data["datePublished"] = article.date
         if isPost {

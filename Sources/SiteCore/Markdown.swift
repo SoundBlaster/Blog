@@ -30,7 +30,7 @@ public struct ArticleBody {
   }
 
   public init(
-    _ source: String, base: BasePath,
+    _ source: String, base: BasePath, sectionIDPrefix: String = "",
     afterSection: (Section) -> HTML = { _ in "" }
   ) throws {
     self.base = base
@@ -41,7 +41,8 @@ public struct ArticleBody {
     for node in document.children {
       if let heading = node as? Heading, heading.level == 2 {
         if let previous = headings.last { parts.append(afterSection(previous)) }
-        let section = Section(id: "section-\(headings.count + 1)", title: heading.plainText)
+        let section = Section(
+          id: "\(sectionIDPrefix)section-\(headings.count + 1)", title: heading.plainText)
         headings.append(section)
         parts.append("<h2 id=\"\(section.id)\">\(try Self.children(node, base))</h2>")
       } else {

@@ -24,6 +24,14 @@ public struct Site {
     try add(page.route + "index.html", data: Data(page.html.value.utf8))
   }
 
+  /// Serve a legacy address from an existing asset, without a second source file.
+  public mutating func addAlias(_ alias: String, for path: String) throws {
+    guard let data = files[base(path)] else {
+      throw SiteError("Missing alias target: \(path)")
+    }
+    try add(alias, data: data)
+  }
+
   public mutating func add(_ path: String, data: Data) throws {
     let key = base(path)
     guard path.hasPrefix("/"), !path.hasSuffix("/"), !path.contains("//"),

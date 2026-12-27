@@ -4,6 +4,7 @@ import SiteCore
 struct Blog {
   let root: URL
   let publication: Publication
+  var projects: [Project] = Project.all
   private var preview: Bool { publication.mode == .preview }
   private var base: BasePath { publication.base }
 
@@ -37,7 +38,10 @@ struct Blog {
     else { throw SiteError("В блоге нет статей") }
     try site.add(layout.home(feature: feature, posts: posts))
     try site.add(layout.archive(posts))
-    try site.add(layout.projects(pages))
+    try site.add(layout.projects(pages, catalog: projects))
+    for project in projects {
+      try project.generate(in: &site, root: root)
+    }
     var previous: Article?
     for item in items.reversed() {
       try site.copyAssets(from: item.folder, to: item.route)
@@ -55,13 +59,13 @@ struct Blog {
           "summary": $0.summary,
         ]
       }
-      + Project.all.map {
+      + projects.map {
         ["title": $0.name, "hint": "Проект", "href": $0.href(base), "summary": $0.summary]
       }
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
     try site.add("/search.json", data: encoder.encode(results))
-    try publication.addDiscovery(to: &site, items: items, feature: feature)
+    try publication.addDiscovery(to: &site, items: items, feature: feature, projects: projects)
     return site
   }
 }

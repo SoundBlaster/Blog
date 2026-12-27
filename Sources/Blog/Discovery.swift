@@ -2,11 +2,15 @@ import Foundation
 import SiteCore
 
 extension Publication {
-  func addDiscovery(to site: inout Site, items: [Article], feature: Article) throws {
+  func addDiscovery(
+    to site: inout Site, items: [Article], feature: Article, projects: [Project] = Project.all
+  ) throws {
     // makeSite has already rejected duplicate file paths.
     let articles = Dictionary(uniqueKeysWithValues: items.map { ($0.route, $0) })
     let routes = try site.decoratePages { route, html in
-      try annotate(html, route: route, article: articles[route], feature: feature)
+      let project = projects.first { route.hasPrefix($0.route) }
+      return try annotate(
+        html, route: route, article: articles[route], feature: feature, project: project)
     }
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -39,7 +43,7 @@ extension Publication {
     try site.add("/articles.json", data: encoder.encode(records))
     try site.add("/rss.xml", data: Data(try rss(items.filter { !$0.isPage }).utf8))
     if mode != .preview {
-      try site.add("/llms.txt", data: Data(agentIndex(items).utf8))
+      try site.add("/llms.txt", data: Data(agentIndex(items, projects: projects).utf8))
     }
     if mode == .production {
       try site.add("/sitemap.xml", data: Data(sitemap(routes).utf8))
@@ -96,7 +100,7 @@ extension Publication {
     }.value
   }
 
-  private func agentIndex(_ items: [Article]) -> String {
+  private func agentIndex(_ items: [Article], projects: [Project]) -> String {
     func entry(_ title: String, _ href: String, _ summary: String) -> String {
       let label = title.replacingOccurrences(of: "[", with: "\\[").replacingOccurrences(
         of: "]", with: "\\]")
@@ -115,7 +119,7 @@ extension Publication {
       lines.append(entry(post.title, url(post.route + "article.md"), post.summary))
     }
     lines += ["", "## Проекты", ""]
-    for project in Project.all {
+    for project in projects {
       let link = project.route.hasPrefix("https://") ? project.route : url(project.route)
       lines.append(entry(project.name, link, project.summary))
     }

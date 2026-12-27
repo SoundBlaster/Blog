@@ -31,7 +31,7 @@ func visibility() throws {
   let base = try BasePath("/new-blog/")
   for mode in PublicationMode.allCases {
     let build = try Publication(mode)
-    let site = try Blog(root: folder, publication: build).makeSite()
+    let site = try Blog(root: folder, publication: build, projects: []).makeSite()
     let files = site.files
     for name in ["index.html", "photo.png", "article.md", "article.json"] {
       #expect(files[build.base("/public/" + name)] != nil)

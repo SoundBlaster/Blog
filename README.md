@@ -84,7 +84,7 @@ Here is a diagram stored next to this article.
 
 1. For a standard [article](Content/Articles/wp-451/article.md), edit the shared layout in [Pages.swift](Sources/Blog/Pages.swift) and the typography in [blog.css](Public/assets/blog.css).
 2. For a custom page, register a Swift `Page` in [Site.swift](Sources/Blog/Site.swift). [SolarEssay.swift](Sources/Blog/SolarEssay.swift) builds a table of contents and inserts an interactive example after a particular section. The manuscript and assets stay in the author's local preview.
-3. For a standalone landing page, put self-contained HTML and relative assets in `Public/<name>/`. See [MarkerMap](Public/markermap/index.html). Add a record to `Project.all` for the catalog and search index.
+3. For a project with its own design, register a `ProjectSite` in the [project catalog](Sources/Blog/Projects/Project.swift). The catalog also feeds the project listing, search, social previews and `llms.txt`. Existing standalone sites such as [MarkerMap](Public/markermap/index.html) still work from `Public/<name>/`. An external project can point directly to its repository.
 
 For example, inside `Blog.makeSite()` you can reuse the navigation, theme and search.
 
@@ -99,6 +99,14 @@ try site.add(Page("/studio/") {
 ```
 
 A page can also supply its own complete HTML document. Interpolated strings are escaped. Reserve `HTML(raw:)` for trusted markup.
+
+### Build a project site
+
+[BuildHunter](Sources/Blog/Projects/BuildHunter.swift) shares a header and footer across its landing page, support page and privacy policy. The landing page has its own layout. Edit the English and Russian documents in [Content/Projects/buildhunter](Content/Projects/buildhunter). Each language has its own heading IDs. The language switcher preserves `?lang=ru` or `?lang=en` in navigation links.
+
+- Register a local route such as `/buildhunter/` and keep its assets in the matching `Content/Projects/buildhunter/` folder. The build copies public assets and renders Markdown into HTML. The Markdown sources stay out of the published tree.
+- Return a homepage and any child pages from `pages(in:)`. Use `context.href("support/")` for a project link and `context.icon` for the catalog icon. The build adds the host prefix. Remove any old copies of generated pages from `Public/` to avoid duplicate output paths.
+- Set `application` on the catalog entry to describe an app with [SoftwareApplication](https://schema.org/SoftwareApplication) on its homepage. Its support and privacy pages keep the WebPage type. An optional `legacyIcon` keeps an existing icon URL working from the same source image.
 
 ## Author’s Mac workflow
 
