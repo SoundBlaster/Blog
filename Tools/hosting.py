@@ -1,8 +1,10 @@
 """Check the REG.RU document root without printing account or file contents."""
 import ftplib
+from functools import lru_cache
 from hashlib import sha256
 from io import BytesIO
 import os
+from pathlib import Path
 import ssl
 import sys
 from urllib.request import urlopen
@@ -21,17 +23,22 @@ wp-settings.php wp-signup.php wp-trackback.php
 """.split())
 
 
+@lru_cache(maxsize=1)
+def tls():
+    context = ssl.create_default_context()
+    context.verify_flags &= ~ssl.VERIFY_X509_PARTIAL_CHAIN
+    with urlopen(ISSUER, timeout=20) as response:
+        context.load_verify_locations(cadata=ssl.DER_cert_to_PEM_cert(response.read()))
+    return context
+
+
 def connect():
     env = os.environ
     if (env["FTP_HOST"], env["FTP_PORT"], env["FTP_REMOTE_ROOT"]) != (HOST, "21", STAGING):
         raise ValueError("Unexpected hosting target")
     if not env.get("FTP_USER") or not env.get("FTP_PASSWORD"):
         raise ValueError("Missing hosting credentials")
-    context = ssl.create_default_context()
-    context.verify_flags &= ~ssl.VERIFY_X509_PARTIAL_CHAIN
-    with urlopen(ISSUER, timeout=20) as response:
-        context.load_verify_locations(cadata=ssl.DER_cert_to_PEM_cert(response.read()))
-    ftp = ftplib.FTP_TLS(context=context, timeout=30)
+    ftp = ftplib.FTP_TLS(context=tls(), timeout=30)
     ftp.connect(HOST, 21)
     ftp.auth()
     ftp.login(env["FTP_USER"], env["FTP_PASSWORD"])
@@ -52,7 +59,8 @@ def listing(ftp, directory):
         mode, _, _, _, size, _, _, _, name = line.split(maxsplit=8)
         if name not in {".", ".."}:
             entries[name] = (mode, int(size))
-    if not entries:
+    # The only hosted domain can briefly be absent between two renames.
+    if not entries and directory != "/www":
         raise ValueError("Empty listing")
     return entries
 
@@ -63,23 +71,50 @@ def read_bytes(ftp, file):
     return data.getvalue()
 
 
+def require_wordpress(ftp, path=LIVE):
+    root = listing(ftp, path)
+    if root.keys() != WP_FILES or any(mode[0] not in "d-" for mode, _ in root.values()):
+        raise ValueError("Unexpected WordPress inventory. Review the hosting backup first.")
+    if sha256(read_bytes(ftp, path + "/.htaccess")).hexdigest() != WP_RULES:
+        raise ValueError("The WordPress rewrite rules have changed.")
+
+
+def require_static(ftp, marker, path=LIVE):
+    root = listing(ftp, path)
+    required = {"index.html", "sitemap.xml", "robots.txt", "new-blog", ".htaccess"}
+    if not required <= root.keys() or any(name.endswith(".php") for name in root):
+        raise ValueError("The static site is not active")
+    if not read_bytes(ftp, path + "/.htaccess").startswith(marker):
+        raise ValueError("Unknown production configuration")
+
+
 def inspect(ftp):
     for parent, key in (("/", "www"), ("/www", "egormerkushev.ru")):
         entries = listing(ftp, parent)
         print(f"Parent {parent}, expected directory type and mode: {entries[key][0]}")
     root = listing(ftp, LIVE)
-    print(f"Document root: {len(root)} entries, expected WP: {len(root.keys() & WP_FILES)}")
-    print(f"Additional entries: {len(root.keys() - WP_FILES)}, ACME directory: {'.well-known' in root}")
-    if ".htaccess" in root:
-        rules = read_bytes(ftp, LIVE + "/.htaccess")
-        print("WordPress rules match backup:", sha256(rules).hexdigest() == WP_RULES)
+    if "index.php" in root:
+        require_wordpress(ftp)
+        print("WordPress inventory and rewrite rules match the backup.")
+    else:
+        from production import MARKER
+        require_static(ftp, MARKER)
+        print("Static production site confirmed.")
     stage = listing(ftp, STAGING)
     print(f"Staging: {len(stage)} entries, own rules: {'.htaccess' in stage}")
     print("Read-only inspection complete.")
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] != ["inspect"]:
-        sys.exit("Expected inspect")
+    if sys.argv[1:] not in (["inspect"], ["check-static"], ["check-rules"]):
+        sys.exit("Unknown hosting operation")
     with connect() as client:
-        inspect(client)
+        if sys.argv[1] == "inspect":
+            inspect(client)
+        else:
+            from production import MARKER
+            require_static(client, MARKER)
+            if sys.argv[1] == "check-rules" and (
+                read_bytes(client, LIVE + "/.htaccess") != Path("delta/.htaccess").read_bytes()
+            ):
+                raise RuntimeError("Production rules not installed")

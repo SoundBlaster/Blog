@@ -41,6 +41,8 @@ extension Publication {
       switch route {
       case "/": type = "WebSite"
       case "/archive/", "/projects/": type = "CollectionPage"
+      case _ where ["/category/", "/tag/", "/type/"].contains(where: route.hasPrefix):
+        type = "CollectionPage"
       default: type = isPost ? "BlogPosting" : "WebPage"
       }
       var data: [String: Any] = [

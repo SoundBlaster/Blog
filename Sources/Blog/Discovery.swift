@@ -3,7 +3,8 @@ import SiteCore
 
 extension Publication {
   func addDiscovery(
-    to site: inout Site, items: [Article], feature: Article, projects: [Project] = Project.all
+    to site: inout Site, items: [Article], feature: Article, projects: [Project] = Project.all,
+    feedIDs: [String: String] = [:]
   ) throws {
     // makeSite has already rejected duplicate file paths.
     let articles = Dictionary(uniqueKeysWithValues: items.map { ($0.route, $0) })
@@ -41,7 +42,8 @@ extension Publication {
       try site.add(path + "article.json", data: encoder.encode(record))
     }
     try site.add("/articles.json", data: encoder.encode(records))
-    try site.add("/rss.xml", data: Data(try rss(items.filter { !$0.isPage }).utf8))
+    let feed = try rss(items.filter { !$0.isPage }, feedIDs: feedIDs)
+    try site.add("/rss.xml", data: Data(feed.utf8))
     if mode != .preview {
       try site.add("/llms.txt", data: Data(agentIndex(items, projects: projects).utf8))
     }
@@ -65,7 +67,7 @@ extension Publication {
     }.value
   }
 
-  private func rss(_ posts: [Article]) throws -> String {
+  private func rss(_ posts: [Article], feedIDs: [String: String]) throws -> String {
     let calendar = Date.ISO8601FormatStyle().year().month().day()
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -84,6 +86,7 @@ extension Publication {
         <atom:link href="\(url("/rss.xml"))" rel="self" type="application/rss+xml"/>
       """
       for (item, date) in zip(posts, dates) {
+        let guid = feedIDs[item.folder.lastPathComponent]
         """
 
           <item>
@@ -91,7 +94,7 @@ extension Publication {
             <description>\(item.summary)</description>
             <category>\(item.topic)</category>
             <link>\(url(item.route))</link>
-            <guid isPermaLink="true">\(url(item.route))</guid>
+            <guid isPermaLink="\(guid == nil ? "true" : "false")">\(guid ?? url(item.route))</guid>
             <pubDate>\(date)</pubDate>
           </item>
         """

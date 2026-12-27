@@ -39,6 +39,8 @@ struct Blog {
     try site.add(layout.home(feature: feature, posts: posts))
     try site.add(layout.archive(posts))
     try site.add(layout.projects(pages, catalog: projects))
+    let legacy = publication.mode == .production ? try WordPress.load(from: root) : nil
+    try legacy?.addCollections(to: &site, layout: layout, posts: posts)
     for project in projects {
       try project.generate(in: &site, root: root)
     }
@@ -65,7 +67,9 @@ struct Blog {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
     try site.add("/search.json", data: encoder.encode(results))
-    try publication.addDiscovery(to: &site, items: items, feature: feature, projects: projects)
+    try publication.addDiscovery(
+      to: &site, items: items, feature: feature, projects: projects,
+      feedIDs: legacy?.guids ?? [:])
     return site
   }
 }

@@ -175,7 +175,7 @@ def check_exports(files, base, assets):
     return by_url
 
 
-def check_discovery(files, base, mode, assets, pages, entries):
+def check_discovery(files, base, mode, assets, pages, entries, feed_ids=None):
     posts = [e for e in entries.values() if e["kind"] == "article"]
     rss = ET.parse(files["rss.xml"]).getroot()
     channel = rss.find("channel")
@@ -185,9 +185,16 @@ def check_discovery(files, base, mode, assets, pages, entries):
     items = channel.findall("item")
     require(len(items) == len(posts) and posts == sorted(posts, key=lambda e: e["date"], reverse=True),
             "Wrong RSS count or order")
+    seen_guids = set()
     for item, row in zip(items, posts):
         url = row["url"]
-        require(item.findtext("link") == item.findtext("guid") == url and
+        guid = item.findtext("guid")
+        require(guid and guid not in seen_guids, f"Missing or repeated RSS GUID: {url}")
+        seen_guids.add(guid)
+        if mode != "production" or feed_ids is not None:
+            require(guid == (feed_ids or {}).get(url, url), f"Changed RSS GUID: {url}")
+        require(item.find("guid").get("isPermaLink") == ("true" if guid == url else "false") and
+                item.findtext("link") == url and
                 item.findtext("title") == row["title"] and item.findtext("description") == row["summary"]
                 and parsedate_to_datetime(item.findtext("pubDate")).date().isoformat() == row["date"],
                 f"Inconsistent RSS entry: {url}")
@@ -224,7 +231,27 @@ def audit(root, mode, content=None):
         check_sources(content, files, base, mode, set(entries))
     for url, file in pages.items():
         check_head(file, url, base, mode, assets, entries.get(url))
-    count = check_discovery(files, base, mode, assets, pages, entries)
+    feed_ids = None
+    if mode == "production" and content is not None:
+        if __package__:
+            from . import production
+        else:
+            import production
+        catalog = production.catalog(content)
+        routes = production.routes(content)
+        feed_ids = {base + quote(path.lstrip("/")): catalog["guids"][f"wp-{key}"]
+                    for key, path in routes.items() if f"wp-{key}" in catalog["guids"]}
+        for group in catalog["collections"]:
+            path = group["path"].lstrip("/") + "index.html"
+            targets = {routes[key] for key in group["posts"] if key in routes}
+            if len(group["posts"]) > 1 and targets:
+                html = files[path].read_text(encoding="utf-8")
+                require(set(re.findall(r'<a class="row" href="([^"]+)">', html)) == targets,
+                        f"Wrong archive entries: {path}")
+        for path, target in production.aliases(content):
+            require(target.lstrip("/") + "index.html" in files and path.lstrip("/") + "index.html" not in files,
+                    f"Invalid WordPress alias: {path}")
+    count = check_discovery(files, base, mode, assets, pages, entries, feed_ids)
     print(f"Verified {mode}: {len(files)} files, {len(pages)} HTML pages, {count} RSS items, "
           f"{len(entries)} Markdown/JSON pairs.")
 

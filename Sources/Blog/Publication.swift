@@ -13,7 +13,7 @@ enum PublicationMode: String, CaseIterable {
   }
 }
 
-/// A mode owns both its URL space and its output tree. Only staging is uploaded.
+/// A mode owns both its URL space and its output tree.
 struct Publication {
   static let domain = "https://egormerkushev.ru"
   static let author = "Егор Меркушев"

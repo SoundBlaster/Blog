@@ -11,9 +11,13 @@ import sys
 from urllib.parse import quote
 from urllib.request import urlopen
 
-STATE = "repos/SoundBlaster/Blog/contents/manifest.json"
+TARGET = os.environ.get("BLOG_TARGET", "staging")
+if TARGET not in {"staging", "production"}:
+    raise ValueError("Unsupported publication target")
+PRODUCTION = TARGET == "production"
+STATE = "repos/SoundBlaster/Blog/contents/" + ("production.json" if PRODUCTION else "manifest.json")
 BRANCH = "deploy-state"
-SITE = "https://egormerkushev.ru/new-blog/"
+SITE = "https://egormerkushev.ru/" + ("" if PRODUCTION else "new-blog/")
 
 
 def digest(data):
@@ -36,8 +40,10 @@ def save(previous, sha, files, message):
     if previous == files:
         return sha
     data = json.dumps(files, sort_keys=True, indent=2, ensure_ascii=False) + "\n"
-    payload = dict(message=message, branch=BRANCH, sha=sha,
+    payload = dict(message=message, branch=BRANCH,
                    content=base64.b64encode(data.encode()).decode())
+    if sha is not None:
+        payload["sha"] = sha
     response = subprocess.check_output(
         ["gh", "api", "--method", "PUT", STATE, "--input", "-"],
         input=json.dumps(payload).encode())
@@ -57,6 +63,9 @@ def plan(root, dest, previous):
 
 
 def prepare():
+    if PRODUCTION:
+        from production import rules
+        Path("site/.htaccess").write_bytes(rules())
     entry = json.loads(subprocess.check_output(["gh", "api", STATE + "?ref=" + BRANCH]))
     previous = json.loads(base64.b64decode(entry["content"]))
     current, trusted, changed = plan(Path("site"), Path("delta"), previous)
@@ -71,7 +80,9 @@ def prepare():
 
 
 def verify_headers(path, headers):
-    # Staging exports have no HTML head. Check the policy on the same GET.
+    directives = {s.strip().lower() for s in headers.get("X-Robots-Tag", "").split(",")}
+    if PRODUCTION and {"noindex", "nofollow", "none"} & directives:
+        raise RuntimeError(f"Production indexing blocked: {path}")
     types = {".md": {"text/markdown"}, ".txt": {"text/plain"}, ".json": {"application/json"},
              ".xml": {"application/rss+xml", "application/xml", "text/xml"}}
     if path.suffix not in types:
@@ -80,8 +91,7 @@ def verify_headers(path, headers):
         raise RuntimeError(f"Wrong Content-Type: {path}")
     if path.suffix in {".md", ".txt"} and headers.get_content_charset() != "utf-8":
         raise RuntimeError(f"Missing UTF-8 charset: {path}")
-    directives = {s.strip().lower() for s in headers.get("X-Robots-Tag", "").split(",")}
-    if not {"noindex", "nofollow"} <= directives:
+    if not PRODUCTION and not {"noindex", "nofollow"} <= directives:
         raise RuntimeError(f"Missing staging X-Robots-Tag: {path}")
 
 
@@ -97,11 +107,23 @@ def verify(name, expected):
 
 def finish():
     current, trusted, changed, sha = json.loads(Path("plan.json").read_text())
+    # .htaccess is read back over FTPS in the upload step. It must not be public.
+    public = [name for name in changed if name != ".htaccess"]
     with ThreadPoolExecutor(max_workers=4) as pool:
-        list(pool.map(lambda name: verify(name, current[name]), changed))
+        list(pool.map(lambda name: verify(name, current[name]), public))
     save(trusted, sha, current, "Record verified blog files")
-    print(f"Verified {len(changed)} changed files over HTTPS.")
+    print(f"Verified {len(public)} changed files over HTTPS.")
+
+
+def initialize():
+    if not PRODUCTION:
+        raise ValueError("Only the root migration can initialize production state")
+    current = inventory(Path("site"))
+    if json.loads(Path("verified-production.json").read_text()) != current:
+        raise ValueError("Unverified production release")
+    # A concurrent or pre-existing state file makes the create request fail.
+    save({}, None, current, "Record the first verified production release")
 
 
 if __name__ == "__main__":
-    {"prepare": prepare, "finish": finish}[sys.argv[1]]()
+    {"prepare": prepare, "finish": finish, "initialize": initialize}[sys.argv[1]]()
