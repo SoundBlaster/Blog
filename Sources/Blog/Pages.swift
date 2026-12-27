@@ -117,7 +117,7 @@ struct Project {
   static let all = [
     Project(
       route: "https://github.com/0al-spec/SpecGraph", name: "SpecGraph",
-      icon: "/assets/specgraph.svg",
+      icon: "/assets/specgraph.svg?v=2",
       summary: "От замысла продукта к графу проверяемых спецификаций. GitHub ↗"),
     Project(
       route: "/buildhunter/", name: "BuildHunter", icon: "/assets/buildhunter.png",
