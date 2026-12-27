@@ -100,7 +100,11 @@ Watching updates only the preview. Run `./blog build` to refresh the release. Ct
 
 ## Deploy to REG.RU
 
-[The workflow](.github/workflows/blog.yml) tests and builds changes on pull requests. Only pushes to `main` and manual runs on `main` can publish. The deployment job receives the tested release archive and uses explicit FTPS with certificate verification. It checks the published files over HTTPS against the build.
+[The workflow](.github/workflows/blog.yml) tests and builds changes on pull requests. Only pushes to `main` and manual runs on `main` can publish. The deployment job receives the tested release archive and uses explicit FTPS with certificate verification. Each run builds the entire site. [The deployment script](Tools/deploy.py) compares each file’s SHA-256 digest with the [verified manifest](https://github.com/SoundBlaster/Blog/blob/deploy-state/manifest.json) on the separate `deploy-state` branch. Only new and changed files are uploaded and checked over HTTPS. An identical build skips FTPS and HTTPS entirely.
+
+Before uploading, the workflow removes affected entries from the manifest. It restores them only after all changed URLs serve the expected bytes. A failed upload or verification therefore retries on the next run, even after a revert. The publish job needs `contents: write` to update the manifest. Keep `deploy-state` separate from `main`.
+
+Changes made directly on the hosting server cannot be detected by comparing builds. To repair a file, remove its entry from the manifest and run the workflow on `main`. If the manifest cannot be read, publishing stops.
 
 The GitHub environment `FTP` is restricted to branch `main`. Configure these values in the environment settings.
 
