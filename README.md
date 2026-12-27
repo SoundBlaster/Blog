@@ -1,108 +1,125 @@
-# Блог Егора Меркушева
+# Egor Merkushev’s blog
 
-Swift собирает Markdown, авторские страницы и ресурсы в статический сайт. В Docker работает только Nginx для просмотра. Для публикации достаточно хостинга с поддержкой HTML и `index.html` в каталогах.
+[Published blog](https://egormerkushev.ru/new-blog/) · [Archive](https://egormerkushev.ru/new-blog/archive/) · [Projects](https://egormerkushev.ru/new-blog/projects/) · [GitHub Actions](https://github.com/SoundBlaster/Blog/actions/workflows/blog.yml)
 
-[На REG.RU](https://egormerkushev.ru/new-blog/) · [Локальный preview с черновиками](http://127.0.0.1:8788/new-blog/) · [Локальная версия для публикации](http://127.0.0.1:8789/new-blog/) · [Локальный WordPress](Documentation/WordPress.md)
+Swift turns Markdown, custom page layouts and local assets into a static website. The host serves HTML, CSS, JavaScript and media from `/new-blog/`. WordPress still serves the main domain independently.
 
-## Как редактировать
+## Build from a clean checkout
 
-На рабочем Mac подключите TB5, запустите Docker Desktop и выполните в корне репозитория одну из команд.
-
-```sh
-./blog serve    # Собрать обе версии и запустить Nginx в фоне
-./blog watch    # То же, с пересборкой и обновлением открытой страницы
-./blog stop     # Остановить локальный Nginx
-```
-
-В режиме `watch` изменения обновляют только preview на порту 8788. Для обновления версии на 8789 выполните `./blog build`. После `Ctrl+C` Nginx продолжит работать. Перед отключением TB5 остановите обе локальные копии, если они запущены. Для WordPress выполните `docker compose down`.
-
-Новый текст создаётся в папке `Content/Articles/`. В отдельном окне терминала выполните команду
+Use Swift 6.2 or later. [Package.resolved](Package.resolved) pins the build dependencies. The build runs from the repository root without a database, private manuscripts or hosting credentials.
 
 ```sh
-./blog new "О работе над блогом" --slug making-of
+export BLOG_BUILD_ROOT="$PWD/.build/blog-output"
+swift test --force-resolved-versions
+swift run blog check
+swift run blog build
+python3 -m http.server 8789 --bind 127.0.0.1 --directory "$BLOG_BUILD_ROOT/release/public"
 ```
 
-Откройте `Content/Articles/making-of/article.md`. Метаданные записываются по одному полю на строку. Обязательны `title`, `date` и `path`. Синтаксис простой, без кавычек и вложенных объектов YAML.
+Open [the local release](http://127.0.0.1:8789/new-blog/). The generator checks for duplicate routes, broken local HTML and CSS links, and missing anchors before replacing the output. It leaves the previous build in place if validation fails.
+
+## Write an article
+
+```sh
+swift run blog new "How the blog works" --slug making-of
+```
+
+Edit `Content/Articles/making-of/article.md`. The header accepts one plain value per line. Only `title`, `date` and `path` are required. Quoting and nested YAML structures are unsupported.
 
 ```markdown
 ---
-title: О работе над блогом
+title: How the blog works
 date: 2026-12-27
 path: /making-of/
-topic: Разработка
-summary: Как устроена сборка сайта на Swift.
+topic: Engineering
+summary: Building static pages with Swift.
 draft: true
 ---
 
-Первая запись со ссылкой на [архив](/archive/).
+Start with the [archive](/archive/).
 
-## С чего всё началось
+## First steps
 
-Текст раздела.
+Here is a diagram stored next to this article.
+
+![Build diagram](diagram.svg)
 ```
 
-- Путь пишется без `/new-blog`. Для Markdown-ссылок с начальным `/` префикс добавляется при сборке. Соседний файл можно указать как `![Схема](diagram.svg)`.
-- Положите рядом `cover.webp` и укажите `cover: cover.webp` для обложки. Файлы `style.css` и `page.js` автоматически подключаются только на этой странице.
-- Снимите `draft: true`, когда текст и ресурсы готовы войти в сборку. Черновик в `Content` может попасть в Git. Для приватных материалов используйте игнорируемую папку `Preview/` с явным подключением из Swift.
-- Укажите `kind: page`, если страница должна попасть в раздел проектов вместо хронологического архива.
+- Use paths relative to the site root. The generator adds `/new-blog` to Markdown destinations that start with `/`.
+- Store media alongside the article. Add `cover: cover.webp` to use a cover image. An adjacent `style.css` or `page.js` loads only on this page.
+- Set `kind: page` to list an entry under Projects instead of the chronological archive.
+- Remove `draft: true` when the article and its assets are ready for publication.
 
-## Где менять дизайн
+**This repository is public.** A draft flag excludes a page from release builds. Anyone can read a draft committed to Git. Keep private material under the ignored `Preview/` directory or outside the checkout. Never commit database dumps, hosting credentials or WordPress backups.
 
-1. У обычной [статьи](Content/Articles/wp-451/article.md) есть общий макет в [Pages.swift](Sources/Blog/Pages.swift). Основные стили лежат в [blog.css](Public/assets/blog.css).
-2. Для уникальной композиции напишите функцию, которая возвращает `Page`, и подключите её в [Site.swift](Sources/Blog/Site.swift). [SolarEssay.swift](Sources/Blog/SolarEssay.swift) собирает оглавление из заголовков Markdown и добавляет интерактивный пример после пятого раздела. Обложка, аннотация, CSS и JavaScript этого примера хранятся локально рядом с рукописью в `Preview/solar-democracy/`.
-3. Самостоятельный лендинг можно положить целиком в `Public/<имя>/` с относительными ссылками, как [MarkerMap](Public/markermap/index.html). Чтобы появиться в каталоге и поиске, добавьте проект в `Project.all`.
+## Design a page
 
-Минимальная авторская страница внутри `Blog.makeSite()` может выглядеть так
+[SiteCore](Sources/SiteCore) handles Markdown, HTML interpolation, URLs, validation and file output. [Blog](Sources/Blog) owns the editorial choices and page design.
+
+1. For a standard [article](Content/Articles/wp-451/article.md), edit the shared layout in [Pages.swift](Sources/Blog/Pages.swift) and the typography in [blog.css](Public/assets/blog.css).
+2. For a custom page, register a Swift `Page` in [Site.swift](Sources/Blog/Site.swift). [SolarEssay.swift](Sources/Blog/SolarEssay.swift) builds a table of contents and inserts an interactive example after a particular section. The manuscript and assets stay in the author's local preview.
+3. For a standalone landing page, put self-contained HTML and relative assets in `Public/<name>/`. See [MarkerMap](Public/markermap/index.html). Add a record to `Project.all` for the catalog and search index.
+
+For example, inside `Blog.makeSite()` you can reuse the navigation, theme and search.
 
 ```swift
-let title = "Моя мастерская"
+let title = "Studio"
 try site.add(Page("/studio/") {
   layout.document(title, active: "") {
     "<h1>\(title)</h1>"
-    "<a href=\"\(base("/archive/"))\">Архив</a>"
+    "<a href=\"\(base("/archive/"))\">Archive</a>"
   }
 })
 ```
 
-Функция `layout.document` даёт шапку, тему и поиск. Можно вернуть собственный HTML-документ целиком. В `HTML` интерполяция строк экранирует разметку. Используйте `HTML(raw:)` только для доверенного HTML. За преобразование Markdown, URL, проверку ссылок и запись файлов отвечает [SiteCore](Sources/SiteCore).
+A page can also supply its own complete HTML document. Interpolated strings are escaped. Reserve `HTML(raw:)` for trusted markup.
 
-## Проверки и результат
+## Author’s Mac workflow
+
+The optional [blog](blog) wrapper uses [Tools/paths.sh](Tools/paths.sh), the local `tb5-build-cache` helper and Docker Desktop. On other machines use the SwiftPM commands above.
 
 ```sh
+./blog serve             # Build both versions and start Nginx
+./blog watch             # Rebuild and reload the preview on edits
+./blog new "My article" --slug my-article
 ./blog test
-./blog check                  # Публичные материалы, без записи файлов сайта
-./blog check --preview        # Включая черновики и локальное эссе
-./blog check --base-path /    # Проверить те же маршруты для корня домена
-./blog build --preview        # Пересобрать локальный просмотр
-./blog build                  # Подготовить статические файлы для /new-blog/
-./blog package                # Собрать release и упаковать его для ISPmanager
+./blog check --preview
+./blog check --base-path /
+./blog build --preview
+./blog build
+./blog package           # Prepare an archive locally for ISPmanager
+./blog stop
 ```
 
-Сборка проверяет совпадения путей, локальные ссылки в HTML и CSS, в том числе якоря. При ошибке в контенте продолжает работать предыдущая сборка. Доступность внешних ссылок не проверяется.
+| Local URL | Directory under `BLOG_BUILD_ROOT` | Contents |
+| --- | --- | --- |
+| [Preview](http://127.0.0.1:8788/new-blog/) | `preview/public/new-blog/` | Drafts and the optional local essay |
+| [Release](http://127.0.0.1:8789/new-blog/) | `release/public/new-blog/` | Publishable files only |
 
-| Каталог внутри `BLOG_BUILD_ROOT` | Назначение |
-| --- | --- |
-| `preview/public/new-blog/` | Локальный просмотр. Содержит черновики и, при наличии, [эссе](http://127.0.0.1:8788/new-blog/solar-democracy/) из `Preview/solar-democracy/article.md`. |
-| `release/public/new-blog/` | Файлы для REG.RU. Черновики, приватное эссе и его ресурсы исключены. На главной выбран материал о 0AL. |
+Watching updates only the preview. Run `./blog build` to refresh the release. Ctrl+C stops the watcher and leaves Nginx running. Stop Nginx and any [local WordPress instance](Documentation/WordPress.md) before disconnecting the external drive.
 
-## Публикация в подкаталоге
+## Deploy to REG.RU
 
-`./blog package` печатает путь к архиву `release/new-blog.tar.gz`. Команда выполняется локально. Имена в архиве нормализованы в Unicode NFC, чтобы кириллические пути с macOS совпадали со ссылками на Linux.
+[The workflow](.github/workflows/blog.yml) tests and builds changes on pull requests. Only pushes to `main` and manual runs on `main` can publish. The deployment job receives the tested release archive and uses explicit FTPS with certificate verification. It checks the published files over HTTPS against the build.
 
-Архив начинается сразу с содержимого сайта. В ISPmanager загружайте и распаковывайте его **только в `/www/egormerkushev.ru/new-blog/`**. Перед обновлением проверьте выбранный каталог и список заменяемых файлов. После распаковки уберите загруженный архив и проверьте [главную](https://egormerkushev.ru/new-blog/), [архив статей](https://egormerkushev.ru/new-blog/archive/) и главную WordPress.
+The GitHub environment `FTP` is restricted to branch `main`. Configure these values in the environment settings.
 
-На время параллельной работы с WordPress в общем шаблоне установлен `noindex,nofollow`. У старых лендингов сохранены исходные canonical URL. Перед переездом в корень домена проверьте индексацию и старые ссылки отдельно.
+| Type | Name | Value |
+| --- | --- | --- |
+| Variable | `FTP_HOST` | `server209.hosting.reg.ru` |
+| Variable | `FTP_PORT` | `21` |
+| Variable | `FTP_USER` | Hosting account name |
+| Variable | `FTP_REMOTE_ROOT` | `/www/egormerkushev.ru/new-blog` |
+| Secret | `FTP_PASSWORD` | Password for that account |
 
-## Инструменты
+Uploads preserve remote files that are absent from the build. To withdraw an article, remove its previously published files separately. Reverting a commit and rebuilding restores changed files. The shared layout uses `noindex,nofollow` during the WordPress transition. Existing project landing pages retain their canonical URLs.
 
-Swift tools 6.2+, проверено на macOS со Swift 6.4. На рабочем Mac [Tools/paths.sh](Tools/paths.sh) использует локальный helper `tb5-build-cache` для проверки тома и размещения сборок. Для других машин с установленным Swift достаточно SwiftPM и отдельной папки вывода.
+For manual recovery, `./blog package` creates `release/new-blog.tar.gz` with NFC-normalized filenames. The archive contains the site contents directly. Extract it **only inside `/www/egormerkushev.ru/new-blog/`**, remove the temporary archive, then check the blog and the WordPress homepage.
 
-```sh
-export BLOG_BUILD_ROOT="$PWD/.build/blog-output"
-swift run blog build
-swift test
-```
+## License and content rights
 
-Воспроизводимая сборка сайта из Git обходится без WordPress, Python-пакетов для миграции и приватной рукописи. [Импорт и проверка переноса](Documentation/WordPress.md) нужны только для сравнения с архивом.
+The [Apache License 2.0](LICENSE) applies to the original software in this repository, including the Swift generator, build tools and page templates.
 
-Зависимости сборки закреплены в [Package.resolved](Package.resolved). Лицензии [swift-markdown](https://github.com/swiftlang/swift-markdown/blob/0.9.0/LICENSE.txt), [swift-argument-parser](https://github.com/apple/swift-argument-parser/blob/1.8.2/LICENSE.txt) и [swift-cmark](https://github.com/swiftlang/swift-cmark/blob/0.9.0/COPYING) находятся в исходных проектах. Файлы шрифтов [Onest](Public/assets/fonts/onest-OFL.txt) и [Source Serif 4](Public/assets/fonts/source-serif-4-OFL.txt) поставляются локально с SIL OFL 1.1. У существующих лендингов сохранены собственные сведения об авторстве и лицензиях.
+Egor Merkushev retains copyright in his articles, essays, photographs, illustrations and other original editorial material. These works are excluded from the software license. All rights reserved unless a specific work states otherwise. Please request permission before republishing them.
+
+Third-party materials, logos, fonts and bundled project pages retain their respective licenses and attribution notices. [Onest](Public/assets/fonts/onest-OFL.txt) and [Source Serif 4](Public/assets/fonts/source-serif-4-OFL.txt) are distributed under the SIL Open Font License 1.1. Build dependencies include [swift-markdown](https://github.com/swiftlang/swift-markdown/blob/0.9.0/LICENSE.txt), [swift-argument-parser](https://github.com/apple/swift-argument-parser/blob/1.8.2/LICENSE.txt) and [swift-cmark](https://github.com/swiftlang/swift-cmark/blob/0.9.0/COPYING).
