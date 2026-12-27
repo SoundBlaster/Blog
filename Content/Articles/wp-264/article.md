@@ -3,6 +3,7 @@ title: JavaScript
 date: 2017-10-08
 path: /2017/10/08/javascript/
 topic: Разработка
+summary: Почему typeof NaN возвращает number и как isNaN ведёт себя с нулём и undefined. Шутка про типы в JavaScript.
 ---
 
 Немножко юмора\

@@ -5,6 +5,7 @@ path: /2026/11/12/open-hider-macpaw-vault/
 topic: macOS
 cover: vault.webp
 summary: Как открыть старый архив Hider с паролем и скриптом на Python без установки старой версии macOS.
+language: en
 ---
 
 Use this my (Opus 4.8) Python script to unlock your old vault from the Hider app without old macOS or virtual machines:

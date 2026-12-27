@@ -5,9 +5,9 @@ cd "$(dirname "$0")"
 
 case "${1:-}" in
     serve|watch)
-        swiftpm run blog build
+        swiftpm run blog build --mode staging
         if [[ "$1" == watch ]]; then export BLOG_WATCH=1; fi
-        swiftpm run blog build --preview
+        swiftpm run blog build --mode preview
         docker compose -f compose.preview.yaml up -d --wait
         for port in 8788 8789; do
             curl --silent --show-error --fail --retry 5 --retry-connrefused -o /dev/null "http://127.0.0.1:$port/new-blog/"
@@ -19,7 +19,8 @@ case "${1:-}" in
     stop) docker compose -f compose.preview.yaml down ;;
     package)
         [[ $# -eq 1 ]] || { echo "Использование: ./blog package" >&2; exit 2; }
-        swiftpm run blog build
+        swiftpm run blog build --mode staging
+        python3 Tools/check_site.py staging "$BLOG_BUILD_ROOT/release/public/new-blog" --content Content/Articles
         python3 Tools/package_release.py
         ;;
     test) swiftpm test ;;

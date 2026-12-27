@@ -2,6 +2,8 @@ import ArgumentParser
 import Foundation
 import SiteCore
 
+extension PublicationMode: ExpressibleByArgument {}
+
 @main
 struct Command: ParsableCommand {
   static let configuration = CommandConfiguration(
@@ -10,13 +12,22 @@ struct Command: ParsableCommand {
 
   struct Options: ParsableArguments {
     @Option(help: "URL-префикс на хостинге, например /new-blog или /.")
-    var basePath = "/new-blog"
+    var basePath: String?
+    @Option(help: "Режим сборки. По умолчанию staging.")
+    var mode: PublicationMode?
     @Flag(help: "Включить локальные рукописи и черновики.")
     var preview = false
 
+    func publication() throws -> Publication {
+      guard !preview || mode == nil || mode == .preview else {
+        throw ValidationError("--preview conflicts with --mode staging or production")
+      }
+      return try Publication(mode ?? (preview ? .preview : .staging), prefix: basePath)
+    }
+
     func site() throws -> Site {
       let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-      return try Blog(root: root, preview: preview, base: BasePath(basePath)).makeSite()
+      return try Blog(root: root, publication: publication()).makeSite()
     }
   }
 
@@ -27,8 +38,8 @@ struct Command: ParsableCommand {
         throw ValidationError("Используйте ./blog build для выбора проверенной папки сборки.")
       }
       let site = try options.site()
-      let folder = URL(fileURLWithPath: root).appendingPathComponent(
-        options.preview ? "preview" : "release")
+      let folder = try URL(fileURLWithPath: root).appendingPathComponent(
+        options.publication().mode.outputDirectory)
       try site.publish(in: folder)
       print("\(site.count) файлов → \(folder.path)/public\(site.base.prefix)/")
     }

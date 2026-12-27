@@ -1,8 +1,8 @@
 import Foundation
-import SiteCore
 import Testing
 
 @testable import Blog
+@testable import SiteCore
 
 @Test("Drafts, their resources and private fields are excluded together")
 func visibility() throws {
@@ -29,9 +29,29 @@ func visibility() throws {
     try Data().write(to: page.appendingPathComponent("photo.png"))
   }
   let base = try BasePath("/new-blog/")
-  let normal = try Blog(root: folder, preview: false, base: base).makeSite()
-  let preview = try Blog(root: folder, preview: true, base: base).makeSite()
-  #expect(preview.count == normal.count + 2)
+  for mode in PublicationMode.allCases {
+    let build = try Publication(mode)
+    let site = try Blog(root: folder, publication: build).makeSite()
+    let files = site.files
+    for name in ["index.html", "photo.png", "article.md", "article.json"] {
+      #expect(files[build.base("/public/" + name)] != nil)
+      #expect((files[build.base("/secret/" + name)] != nil) == (mode == .preview))
+    }
+    for name in ["rss.xml", "articles.json", "search.json", "archive/index.html"] {
+      let data = try #require(files[build.base("/" + name)])
+      #expect(String(decoding: data, as: UTF8.self).contains("secret") == (mode == .preview))
+    }
+    #expect((files[build.base("/llms.txt")] != nil) == (mode != .preview))
+    #expect((files["/robots.txt"] != nil) == (mode == .production))
+    #expect((files["/sitemap.xml"] != nil) == (mode == .production))
+    if mode != .preview {
+      for data in files.values {
+        let content = String(decoding: data, as: UTF8.self)
+        #expect(!content.contains("secret"))
+        #expect(!content.contains("draft:"))
+      }
+    }
+  }
   let file = content.appendingPathComponent("secret/article.md")
   try Data("---\ntitle: Oops\ndraft: tru\n---\nText".utf8).write(to: file)
   #expect(throws: SiteError.self) {

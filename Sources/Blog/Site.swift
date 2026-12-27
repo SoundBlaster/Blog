@@ -3,8 +3,9 @@ import SiteCore
 
 struct Blog {
   let root: URL
-  let preview: Bool
-  let base: BasePath
+  let publication: Publication
+  private var preview: Bool { publication.mode == .preview }
+  private var base: BasePath { publication.base }
 
   func makeSite() throws -> Site {
     var site = Site(base: base)
@@ -60,6 +61,7 @@ struct Blog {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
     try site.add("/search.json", data: encoder.encode(results))
+    try publication.addDiscovery(to: &site, items: items, feature: feature)
     return site
   }
 }

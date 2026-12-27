@@ -2,21 +2,43 @@
 
 [Published blog](https://egormerkushev.ru/new-blog/) · [Archive](https://egormerkushev.ru/new-blog/archive/) · [Projects](https://egormerkushev.ru/new-blog/projects/) · [GitHub Actions](https://github.com/SoundBlaster/Blog/actions/workflows/blog.yml)
 
-Swift turns Markdown, custom page layouts and local assets into a static website. The host serves HTML, CSS, JavaScript and media from `/new-blog/`. WordPress still serves the main domain independently.
+Swift turns Markdown, custom page layouts and local assets into a static website. The host serves pages, media and machine-readable exports from `/new-blog/`. WordPress still serves the main domain independently.
 
 ## Build from a clean checkout
 
-Use Swift 6.2 or later. [Package.resolved](Package.resolved) pins the build dependencies. The build runs from the repository root without a database, private manuscripts or hosting credentials.
+Use Swift 6.2 or later and Python 3.10 or later for the artifact checks. [Package.resolved](Package.resolved) pins the build dependencies. The build runs from the repository root without a database, private manuscripts or hosting credentials.
 
 ```sh
 export BLOG_BUILD_ROOT="$PWD/.build/blog-output"
 swift test --force-resolved-versions
 swift run blog check
-swift run blog build
+swift run blog build --mode staging
+python3 Tools/check_site.py staging "$BLOG_BUILD_ROOT/release/public/new-blog" --content Content/Articles
 python3 -m http.server 8789 --bind 127.0.0.1 --directory "$BLOG_BUILD_ROOT/release/public"
 ```
 
 Open [the local release](http://127.0.0.1:8789/new-blog/). The generator checks for duplicate routes, broken local HTML and CSS links, and missing anchors before replacing the output. It leaves the previous build in place if validation fails.
+
+## Publication modes
+
+The [publication settings](Sources/Blog/Publication.swift) choose the URL base, indexing policy and output directory. Paths below are relative to `BLOG_BUILD_ROOT`. Running `blog build` without a mode selects staging.
+
+| Mode | Output | Visibility | Discovery |
+| --- | --- | --- | --- |
+| `preview` | `preview/public/new-blog/` | Local drafts and optional manuscript. HTML has `noindex,nofollow`. | Local RSS, Markdown and JSON |
+| `staging` | `release/public/new-blog/` | Published content only. HTML has `noindex,nofollow`. | RSS, Markdown, JSON and `llms.txt` under `/new-blog/` |
+| `production` | `production/public/` | Published content with URLs at the domain root. HTML allows indexing. | Adds [robots.txt](https://www.rfc-editor.org/rfc/rfc9309) and an [XML sitemap](https://www.sitemaps.org/protocol.html) of canonical HTML pages |
+
+**Only staging is deployed.** CI builds production to check the future root layout. WordPress still controls the live domain's `/robots.txt` and sitemap. A robots file in a subdirectory cannot control crawling of that directory. An HTML robots directive offers no access control. Anyone can fetch staging pages and their linked exports.
+
+Each page gets a self-referencing canonical URL, a description, [Open Graph](https://ogp.me/) metadata and JSON-LD. Articles use [BlogPosting](https://schema.org/BlogPosting) with a [Person](https://schema.org/Person) author, publication date and topic. Standalone project pages keep their custom metadata, with site URLs in the head adapted to the build. The [default share image](Public/assets/social.png) is a 1200 × 630 capture of [the local card template](Tools/social-card.html).
+
+## Feeds and agent access
+
+- [RSS](https://egormerkushev.ru/new-blog/rss.xml) lists posts in reverse chronological order. Its [RSS 2.0](https://www.rssboard.org/rss-specification) items contain a summary and a permalink. Dates use midnight UTC because articles only store the calendar date.
+- [llms.txt](https://egormerkushev.ru/new-blog/llms.txt) follows the [llms.txt proposal](https://llmstxt.org/) and links to the archive, exports and projects.
+- [articles.json](https://egormerkushev.ru/new-blog/articles.json) is a JSON array of articles and editorial pages. Each record contains `title`, `summary`, `date`, `author`, `language`, `topic`, `kind`, `url`, `markdownURL`, `jsonURL` and an optional `cover`.
+- A post's [article.md](https://egormerkushev.ru/new-blog/2025/08/15/0al-zero-trust-agents-layer/article.md) contains its heading, byline, date, topic, permalink and body with absolute links. [article.json](https://egormerkushev.ru/new-blog/2025/08/15/0al-zero-trust-agents-layer/article.json) adds the same text as `markdown` to the index record. Both formats are discoverable through `rel="alternate"` links in the HTML head. The generator omits source front matter.
 
 ## Write an article
 
@@ -32,6 +54,7 @@ title: How the blog works
 date: 2026-12-27
 path: /making-of/
 topic: Engineering
+language: en
 summary: Building static pages with Swift.
 draft: true
 ---
@@ -46,6 +69,7 @@ Here is a diagram stored next to this article.
 ```
 
 - Use paths relative to the site root. The generator adds `/new-blog` to Markdown destinations that start with `/`.
+- Set `language` to `ru` (default) or `en`. Supply a short `summary` for search, link previews and feeds. If omitted, the generator extracts a short passage from the body.
 - Store media alongside the article. Add `cover: cover.webp` to use a cover image. An adjacent `style.css` or `page.js` loads only on this page.
 - Set `kind: page` to list an entry under Projects instead of the chronological archive.
 - Remove `draft: true` when the article and its assets are ready for publication.
@@ -84,9 +108,10 @@ The optional [blog](blog) wrapper uses [Tools/paths.sh](Tools/paths.sh), the loc
 ./blog new "My article" --slug my-article
 ./blog test
 ./blog check --preview
-./blog check --base-path /
-./blog build --preview
-./blog build
+./blog check --mode production
+./blog build --mode preview
+./blog build --mode staging
+./blog build --mode production  # Local verification only
 ./blog package           # Prepare an archive locally for ISPmanager
 ./blog stop
 ```
@@ -97,6 +122,12 @@ The optional [blog](blog) wrapper uses [Tools/paths.sh](Tools/paths.sh), the loc
 | [Release](http://127.0.0.1:8789/new-blog/) | `release/public/new-blog/` | Publishable files only |
 
 Watching updates only the preview. Run `./blog build` to refresh the release. Ctrl+C stops the watcher and leaves Nginx running. Stop Nginx and any [local WordPress instance](Documentation/WordPress.md) before disconnecting the external drive.
+
+## Validate a release
+
+Run `python3 -m unittest discover -s Tests -p 'test_*.py'` for the deployment and artifact checker tests. CI runs the Swift tests and builds all three modes in separate directories. [The artifact checker](Tools/check_site.py) parses the generated HTML, JSON, RSS and sitemap. It checks canonical URLs, images, indexing directives, article metadata and alternate links against the files in each tree. It also compares exported routes to source publications and rejects draft assets, unexpected Markdown files and local preview references.
+
+The workflow archives only `release/public/new-blog/`. The publish job runs the staging checks again after extraction and before touching the verified manifest or connecting to the host.
 
 ## Deploy to REG.RU
 
@@ -116,7 +147,7 @@ The GitHub environment `FTP` is restricted to branch `main`. Configure these val
 | Variable | `FTP_REMOTE_ROOT` | `/www/egormerkushev.ru/new-blog` |
 | Secret | `FTP_PASSWORD` | Password for that account |
 
-Uploads preserve remote files that are absent from the build. To withdraw an article, remove its previously published files separately. Reverting a commit and rebuilding restores changed files. The shared layout uses `noindex,nofollow` during the WordPress transition. Existing project landing pages retain their canonical URLs.
+Uploads preserve remote files that are absent from the build. To withdraw an article, remove its previously published files separately. Reverting a commit and rebuilding restores changed files.
 
 For manual recovery, `./blog package` creates `release/new-blog.tar.gz` with NFC-normalized filenames. The archive contains the site contents directly. Extract it **only inside `/www/egormerkushev.ru/new-blog/`**, remove the temporary archive, then check the blog and the WordPress homepage.
 

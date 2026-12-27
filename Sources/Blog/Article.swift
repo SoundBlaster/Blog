@@ -11,6 +11,7 @@ struct Article {
   let isPage: Bool
   let folder: URL
   let body: ArticleBody
+  var language = "ru"
 
   var minutes: Int { max(1, (body.words + 199) / 200) }
   var year: String { String(date.prefix(4)) }
@@ -30,7 +31,9 @@ struct Article {
     guard source.hasPrefix("---\n"), let end = source.range(of: "\n---\n") else {
       throw SiteError("\(file.path): нет заголовка")
     }
-    let allowed = ["title", "date", "path", "topic", "summary", "cover", "kind", "draft"]
+    let allowed = [
+      "title", "date", "path", "topic", "summary", "cover", "kind", "draft", "language",
+    ]
     var fields = [String: String]()
     for line in source[..<end.lowerBound].split(separator: "\n").dropFirst() {
       let pair = line.split(separator: ":", maxSplits: 1).map {
@@ -49,15 +52,17 @@ struct Article {
     guard let title = fields["title"], let date = fields["date"], let route = fields["path"],
       date.wholeMatch(of: /[0-9]{4}-[0-9]{2}-[0-9]{2}/) != nil,
       let parsed = try? calendarDate.parse(date), calendarDate.format(parsed) == date,
+      ["ru", "en"].contains(fields["language"] ?? "ru"),
       ["article", "page"].contains(fields["kind"] ?? "article")
-    else { throw SiteError("\(file.path): проверьте title, date, path и kind") }
+    else { throw SiteError("\(file.path): проверьте title, date, path, language и kind") }
     try BasePath.validate(route: route)
     let markdown = String(source[end.upperBound...])
     let body = try ArticleBody(markdown, base: base)
     guard body.words > 0 else { throw SiteError("\(file.path): нет текста") }
     return Article(
       title: title, date: date, route: route, topic: fields["topic"] ?? "Заметки",
-      summary: fields["summary"] ?? "", cover: fields["cover"], isPage: fields["kind"] == "page",
-      folder: folder, body: body)
+      summary: fields["summary"] ?? (body.excerpt.isEmpty ? title : body.excerpt),
+      cover: fields["cover"], isPage: fields["kind"] == "page",
+      folder: folder, body: body, language: fields["language"] ?? "ru")
   }
 }

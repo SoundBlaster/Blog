@@ -3,6 +3,7 @@ title: Выравнивание UIButton
 date: 2024-12-11
 path: /2024/12/11/выравнивание-uibutton/
 topic: UIKit
+summary: Как настроить отступы между иконкой и текстом UIButton в iOS 15 и более ранних версиях UIKit.
 ---
 
 В iOS 15 всё просто:

@@ -3,6 +3,7 @@ title: Xcode. Ошибка доступа к DerivedData ‘No such file or dire
 date: 2016-03-24
 path: /2016/03/24/xcode-ошибка-доступа-к-deriveddata-no-such-file-or-directory/
 topic: macOS
+summary: Что проверить в правах доступа к папке DerivedData при предупреждениях Xcode о пропавших файлах ModuleCache.
 ---
 
 Если вы столкнулись с подобными предупреждениями при сборке проекта в Xcode:

@@ -13,7 +13,7 @@ public struct Page {
 /// One build owns a directory tree in memory. Only explicitly added files are served.
 public struct Site {
   public let base: BasePath
-  private var files = [String: Data]()
+  private(set) var files = [String: Data]()
   private var keys = Set<String>()
   public var count: Int { files.count }
 
@@ -32,6 +32,21 @@ public struct Site {
       keys.insert(key.lowercased()).inserted
     else { throw SiteError("Конфликт или некорректное имя файла: \(key)") }
     files[key] = data
+  }
+
+  /// Process custom pages and copied HTML uniformly, including standalone .html routes.
+  public mutating func decoratePages(_ transform: (String, String) throws -> String) rethrows
+    -> [String]
+  {
+    var routes: [String] = []
+    for key in files.keys.filter({ $0.hasSuffix(".html") }).sorted() {
+      var route = String(key.dropFirst(base.prefix.count))
+      if route.hasSuffix("/index.html") { route.removeLast("index.html".count) }
+      let html = String(decoding: files[key]!, as: UTF8.self)
+      files[key] = Data(try transform(route, html).utf8)
+      routes.append(route)
+    }
+    return routes
   }
 
   /// Markdown and configuration are never copied, including from article folders.

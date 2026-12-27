@@ -53,9 +53,12 @@ print("Restored URLs:", len(rows), "Code blocks:", sum(map(check_post,rows)))
 for tree in (release,preview):
     files = [p for p in tree.rglob("*") if p.is_file()]
     suffixes = Counter(p.suffix for p in files)
-    assert not set(suffixes).intersection({".md",".sql",".php",".gz",".zip",".env",".py",".swift"})
+    assert not set(suffixes).intersection({".sql",".php",".gz",".zip",".env",".py",".swift"})
     for file in files:
-        if file.suffix in {".html",".js",".css",".json"}:
+        if file.suffix == ".md":
+            assert file.name == "article.md" and file.with_suffix(".json").is_file(),file
+            assert json.loads(file.with_suffix(".json").read_bytes())["markdown"] == file.read_text(),file
+        if file.suffix in {".html",".js",".css",".json",".md",".txt",".xml"}:
             text = file.read_text()
             assert "127.0.0.1:8787" not in text, file
             if tree == release:

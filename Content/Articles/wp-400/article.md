@@ -3,6 +3,8 @@ title: How to change default image on button in AVRoutePickerView
 date: 2021-04-12
 path: /2021/04/12/how-to-change-default-image-on-button-in-avroutepickerview/
 topic: UIKit
+language: en
+summary: Use UIButton.appearance to set a custom AirPlay icon on the button inside AVRoutePickerView.
 ---
 
 ```

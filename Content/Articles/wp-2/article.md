@@ -4,6 +4,7 @@ date: 2015-03-04
 path: /sample-page/
 topic: Проекты
 kind: page
+summary: Архивная страница игры PixelMixel для iOS со ссылками на App Store и условия использования на русском и английском языках.
 ---
 
 Игра бесплатно доступна в App Store:

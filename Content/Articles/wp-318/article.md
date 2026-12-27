@@ -3,6 +3,7 @@ title: Как настроить внешний вид Sidebar панели Navi
 date: 2020-07-11
 path: /2020/07/11/как-настроить-внешний-вид-sidebar-панели-navigationview/
 topic: SwiftUI
+summary: Как сделать боковую панель NavigationView полупрозрачной в приложении на SwiftUI и Mac Catalyst.
 ---
 
 Для тех, кому невтерпеж ссылка на сниппет: [https://gist.github.com/SoundBlaster/05362e2ee026a524f2489483edcb777d](https://gist.github.com/SoundBlaster/05362e2ee026a524f2489483edcb777d)

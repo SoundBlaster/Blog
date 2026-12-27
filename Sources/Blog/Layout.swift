@@ -17,7 +17,7 @@ struct Layout {
     _ title: String, active: String, description: String = "", article: Article? = nil,
     @HTMLBuilder main: () -> HTML
   ) -> HTML {
-    let brand = "Егор Меркушев"
+    let brand = Publication.author
     let fullTitle = title.isEmpty ? brand : title + " — " + brand
     let nav = [("/", "Главная"), ("/archive/", "Архив"), ("/projects/", "Проекты")]
     let extra =
@@ -34,10 +34,9 @@ struct Layout {
     return HTML {
       """
       <!doctype html>
-      <html lang="ru" data-base="\(base.prefix)">
+      <html lang="\(article?.language ?? "ru")" data-base="\(base.prefix)">
       <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
       <title>\(fullTitle)</title><meta name="description" content="\(description.isEmpty ? fullTitle : description)">
-      <meta name="robots" content="noindex,nofollow">
       <link rel="icon" type="image/svg+xml" href="\(base("/assets/mark.svg"))">
       <link rel="stylesheet" href="\(base("/assets/blog.css"))">
       <script src="\(base("/assets/theme.js"))"></script>
@@ -63,6 +62,7 @@ struct Layout {
       </div></header>
       <main id="main">\(main())</main>
       <footer class="wrap foot"><span>© Егор Меркушев</span>
+      <a href="\(base("/rss.xml"))">RSS</a>
       <a href="https://github.com/SoundBlaster">GitHub ↗</a>
       <a href="#top">Наверх ↑</a></footer>
       <dialog id="search" aria-label="Поиск по блогу">

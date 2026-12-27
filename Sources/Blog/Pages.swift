@@ -44,7 +44,11 @@ extension Layout {
   func archive(_ posts: [Article]) -> Page {
     let years = Set(posts.map(\.year)).sorted(by: >)
     return Page("/archive/") {
-      document("Архив", active: "/archive/") {
+      document(
+        "Архив", active: "/archive/",
+        description:
+          "Статьи Егора Меркушева по годам. Swift, разработка под платформы Apple, дизайн и инженерные заметки."
+      ) {
         "<div class=\"wrap listing\"><h1>Архив <sup>\(posts.count)</sup></h1>"
         "<nav class=\"years\" aria-label=\"Годы\">"
         for year in years { "<a href=\"#y\(year)\">\(year)</a>" }
@@ -61,7 +65,11 @@ extension Layout {
 
   func projects(_ pages: [Article]) -> Page {
     Page("/projects/") {
-      document("Проекты", active: "/projects/") {
+      document(
+        "Проекты", active: "/projects/",
+        description:
+          "Проекты Егора Меркушева. SpecGraph, BuildHunter и приложения для Mac, iPhone, iPad и Apple TV."
+      ) {
         "<div class=\"wrap listing\"><h1>Проекты</h1><div class=\"projects\">"
         for project in Project.all {
           """
@@ -108,7 +116,8 @@ struct Project {
 
   static let all = [
     Project(
-      route: "https://github.com/0al-spec/SpecGraph", name: "SpecGraph", icon: "/assets/specgraph.svg",
+      route: "https://github.com/0al-spec/SpecGraph", name: "SpecGraph",
+      icon: "/assets/specgraph.svg",
       summary: "От замысла продукта к графу проверяемых спецификаций. GitHub ↗"),
     Project(
       route: "/buildhunter/", name: "BuildHunter", icon: "/assets/buildhunter.png",

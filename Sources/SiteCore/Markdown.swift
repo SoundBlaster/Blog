@@ -11,12 +11,30 @@ public struct ArticleBody {
   public let sections: [Section]
   public let html: HTML
   public let words: Int
+  private let document: Document
+  private let base: BasePath
+
+  public var excerpt: String {
+    let paragraphs = document.children.compactMap { ($0 as? Paragraph)?.plainText }
+    let text = paragraphs.joined(separator: " ").split(whereSeparator: \.isWhitespace).joined(
+      separator: " ")
+    guard text.count > 165 else { return text }
+    let start = text.prefix(162)
+    return String(start.prefix(upTo: start.lastIndex(of: " ") ?? start.endIndex)) + "…"
+  }
+
+  public func markdown(at url: URL) -> String {
+    var rewriter = ExportLinks(base: base, url: url)
+    return rewriter.visit(document)?.format(
+      options: .init(orderedListNumerals: .incrementing(start: 1))) ?? ""
+  }
 
   public init(
     _ source: String, base: BasePath,
     afterSection: (Section) -> HTML = { _ in "" }
   ) throws {
-    let document = Document(parsing: source)
+    self.base = base
+    document = Document(parsing: source)
     words = source.split(whereSeparator: \.isWhitespace).count
     var headings: [Section] = []
     var parts: [HTML] = []
@@ -74,5 +92,29 @@ public struct ArticleBody {
       return node.parent is Table.Head ? "<th>\(body)</th>" : "<td>\(body)</td>"
     default: return body
     }
+  }
+}
+
+/// Reuse the parsed tree so code samples that look like links remain literal.
+private struct ExportLinks: MarkupRewriter {
+  let base: BasePath
+  let url: URL
+
+  private func absolute(_ value: String?) -> String? {
+    guard let value, URLComponents(string: value)?.scheme == nil else { return value }
+    let target = value.hasPrefix("/") ? base(value) : value
+    return URL(string: target, relativeTo: url)?.absoluteURL.absoluteString ?? value
+  }
+
+  mutating func visitLink(_ link: Link) -> Markup? {
+    var result = link
+    result.destination = absolute(link.destination)
+    return defaultVisit(result)
+  }
+
+  mutating func visitImage(_ image: Image) -> Markup? {
+    var result = image
+    result.source = absolute(image.source)
+    return result
   }
 }
